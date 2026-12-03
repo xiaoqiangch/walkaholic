@@ -210,7 +210,7 @@ export struct WaAbstractMap {
         Circle()
           .width(this.pulse ? 54 : 42)
           .height(this.pulse ? 54 : 42)
-          .fill(this.pulse ? '#4DE89B4C' : '#2EE89B4C')
+          .fill(this.pulse ? '#4D3B4CE0' : '#2E3B4CE0')
           .blur(10)
 
         Circle()
@@ -222,7 +222,7 @@ export struct WaAbstractMap {
 
         Text('?')
           .fontSize(WAFont.titleSm)
-          .fontWeight(FontWeight.Bold)
+          .fontWeight(FontWeight.Medium)
           .fontColor(WAColor.amberDeep)
       }
       .width(54)
@@ -244,7 +244,7 @@ export struct WaAbstractMap {
 
           Text('你')
             .fontSize(WAFont.microSm)
-            .fontWeight(FontWeight.Bold)
+            .fontWeight(FontWeight.Medium)
             .fontColor(WAColor.amberDeep)
         }
 

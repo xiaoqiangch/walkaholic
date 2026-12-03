@@ -596,17 +596,11 @@ export struct SetupSheet {
           .height(46)
           .layoutWeight(1)
           .backgroundColor(this.isDurationSelected(item.value) ? WAColor.paper : Color.Transparent)
-          .borderRadius(12)
+          .borderRadius(11)
           .border({
             width: 1,
-            color: this.isDurationSelected(item.value) ? WAColor.amberBorder : Color.Transparent,
-            radius: 12
-          })
-          .shadow({
-            radius: this.isDurationSelected(item.value) ? 3 : 0,
-            color: this.isDurationSelected(item.value) ? WAColor.shadow : Color.Transparent,
-            offsetX: 0,
-            offsetY: 2
+            color: this.isDurationSelected(item.value) ? WAColor.line : Color.Transparent,
+            radius: 11
           })
           .onClick(() => {
             this.selectDuration(item.value);
@@ -657,11 +651,11 @@ export struct SetupSheet {
           }
           .width('100%')
           .padding({ left: 13, right: 13, top: 9, bottom: 9 })
-          .backgroundColor(this.isMoodSelected(item.mood) ? '#12E89B4C' : WAColor.paper)
+          .backgroundColor(this.isMoodSelected(item.mood) ? WAColor.amberSoft : WAColor.paper)
           .borderRadius(WASize.cardRadiusSm)
           .border({
             width: 1,
-            color: this.isMoodSelected(item.mood) ? '#B3E89B4C' : WAColor.line,
+            color: this.isMoodSelected(item.mood) ? WAColor.amberBorder : WAColor.line,
             radius: WASize.cardRadiusSm
           })
           .onClick(() => {
@@ -837,8 +831,8 @@ export struct SetupSheet {
             }
 
             Text(this.directionLabel.length > 0 ? '往' + this.directionLabel + '边走，随机给你一个这边的惊喜' : '这次的盲盒，你想要什么？')
-              .fontSize(this.isShort() ? 19 : 22)
-              .fontWeight(FontWeight.Bold)
+              .fontSize(this.isShort() ? 19 : 21)
+              .fontWeight(FontWeight.Medium)
               .fontColor(WAColor.ink)
               .width('100%')
               .maxLines(2)
@@ -897,7 +891,7 @@ export struct SetupSheet {
       .width('100%')
       .height(this.isShort() ? '96%' : '88%')
       .constraintSize({ maxWidth: WASize.contentMaxWidth })
-      .backgroundColor(WAColor.paper)
+      .backgroundColor(WAColor.cream)
       .borderRadius({
         topLeft: WASize.panelRadius,
         topRight: WASize.panelRadius,

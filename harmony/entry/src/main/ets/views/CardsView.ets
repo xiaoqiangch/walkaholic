@@ -319,7 +319,7 @@ export struct CardsView {
     Row() {
       Text('图鉴')
         .fontSize(WAFont.hero)
-        .fontWeight(FontWeight.Bold)
+        .fontWeight(FontWeight.Medium)
         .fontColor(WAColor.ink)
 
       Blank()
@@ -395,7 +395,7 @@ export struct CardsView {
       Row({ space: 8 }) {
         Text(this.almostThereHeadline(this.remainingPlaces().length))
           .fontSize(WAFont.caption)
-          .fontWeight(FontWeight.Bold)
+          .fontWeight(FontWeight.Medium)
           .fontColor(WAColor.ink)
           .layoutWeight(1)
         Text(String(this.snapshot.profile.cards.length) + '/' + String(this.snapshot.places.length))
@@ -475,7 +475,7 @@ export struct CardsView {
         .fontColor(WAColor.ink3)
       Text(String(this.snapshot.profile.cards.length) + '/' + String(this.snapshot.places.length))
         .fontSize(WAFont.captionSm)
-        .fontWeight(FontWeight.Bold)
+        .fontWeight(FontWeight.Medium)
         .fontColor(WAColor.ink)
       Text('·')
         .fontSize(WAFont.captionSm)
@@ -485,7 +485,7 @@ export struct CardsView {
         .fontColor(WAColor.ink3)
       Text(String(rareCardCount(this.snapshot)))
         .fontSize(WAFont.captionSm)
-        .fontWeight(FontWeight.Bold)
+        .fontWeight(FontWeight.Medium)
         .fontColor(WAColor.ink)
       Text('·')
         .fontSize(WAFont.captionSm)
@@ -495,7 +495,7 @@ export struct CardsView {
         .fontColor(WAColor.ink3)
       Text(String(hiddenCardCount(this.snapshot)))
         .fontSize(WAFont.captionSm)
-        .fontWeight(FontWeight.Bold)
+        .fontWeight(FontWeight.Medium)
         .fontColor(WAColor.ink)
       Blank()
     }
@@ -509,7 +509,7 @@ export struct CardsView {
       Row({ space: 6 }) {
         Text('附近的点')
           .fontSize(WAFont.caption)
-          .fontWeight(FontWeight.Bold)
+          .fontWeight(FontWeight.Medium)
           .fontColor(WAColor.ink)
         Text(this.nearbyCountText())
           .fontSize(WAFont.microSm)
@@ -529,7 +529,7 @@ export struct CardsView {
               .type(ButtonType.Normal)
               .fontSize(WAFont.captionSm)
               .fontColor(WAColor.amberDeep)
-              .backgroundColor('#0DE89B4C')
+              .backgroundColor('#0D3B4CE0')
               .onClick(() => {
                 this.onOpenBury();
               })
@@ -545,7 +545,7 @@ export struct CardsView {
               .type(ButtonType.Normal)
               .fontSize(WAFont.captionSm)
               .fontColor(WAColor.amberDeep)
-              .backgroundColor('#0DE89B4C')
+              .backgroundColor('#0D3B4CE0')
               .onClick(() => {
                 this.onOpenBury();
               })
@@ -579,7 +579,6 @@ export struct CardsView {
     .backgroundColor(WAColor.paper)
     .borderRadius(WASize.cardRadius)
     .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
-    .shadow({ radius: 12, color: WAColor.shadowSoft, offsetX: 0, offsetY: 6 })
   }
 
   private nearbyCountText(): string {
@@ -642,7 +641,7 @@ export struct CardsView {
     .padding({ left: 12, right: 12, top: 11, bottom: 11 })
     .backgroundColor(WAColor.paper)
     .borderRadius(WASize.cardRadiusXs)
-    .border({ width: 1, color: '#2EE89B4C', radius: WASize.cardRadiusXs })
+    .border({ width: 1, color: '#2E3B4CE0', radius: WASize.cardRadiusXs })
     .onClick(() => {
       // 只把 id 交出去；其余信息（区域/线索/照片）由探寻页按距离决定是否给
       this.onOpenSeek(hint.id);
@@ -661,7 +660,7 @@ export struct CardsView {
       } else {
         Text('?')
           .fontSize(22)
-          .fontWeight(FontWeight.Bold)
+          .fontWeight(FontWeight.Medium)
           .fontColor(WAColor.ink3)
       }
 
@@ -758,8 +757,8 @@ export struct CardsView {
       Column({ space: 5 }) {
         Text('?')
           .fontSize(26)
-          .fontWeight(FontWeight.Bold)
-          .fontColor('#B3A69C8C')
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#B3969CA5')
         // 未解锁：只给类别，不给地名（走过去才知道是哪）
         Text('是个「' + place.category + '」')
           .fontSize(WAFont.microSm)
@@ -836,7 +835,6 @@ export struct CardsView {
     .backgroundColor(WAColor.paper)
     .borderRadius(WASize.cardRadiusSm)
     .border({ width: 1, color: WAColor.line, radius: WASize.cardRadiusSm })
-    .shadow({ radius: 8, color: WAColor.shadowSoft, offsetX: 0, offsetY: 4 })
   }
 
   @Builder
@@ -899,7 +897,7 @@ export struct CardsView {
               .renderingStrategy(SymbolRenderingStrategy.SINGLE)
             Text(place.name)
               .fontSize(WAFont.title)
-              .fontWeight(FontWeight.Bold)
+              .fontWeight(FontWeight.Medium)
               .fontColor(WAColor.ink)
               .textAlign(TextAlign.Center)
               .maxLines(2)

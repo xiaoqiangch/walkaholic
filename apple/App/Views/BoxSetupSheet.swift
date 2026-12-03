@@ -25,46 +25,48 @@ struct BoxSetupSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    momentCard
-                    scopeSection
-                    // 「走多久 / 去哪一带」只影响步行半径；漫游的距离由环带决定，
-                    // 摆着这两个选择只会让人以为它们有用，所以漫游时收起。
-                    if store.selectedScope == .walk {
-                        durationSection
-                    }
-                    moodSection
-                    if store.selectedScope == .walk {
-                        areaSection
-                    }
-                    actionSection
+            VStack(spacing: 0) {
+                // 标题固定：内容再长也不让「取消」滚走
+                sheetHeader
+                    .padding(.horizontal, WATheme.pagePadding)
+                    .padding(.top, 12)
+                    .padding(.bottom, 4)
 
-                    if failureReason != nil {
-                        BoxFailureView(
-                            reason: failureReason ?? "no-real-place",
-                            reports: failureReports,
-                            onExpand: { search(extraWide: true) },
-                            onRelocate: { showLocationPicker = true },
-                            diagnostic: locationIssue,
-                            onRetryLocation: { locateThenSearch() },
-                            onOpenSettings: openLocationSettings,
-                            scope: store.selectedScope
-                        )
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        momentCard
+                        scopeSection
+                        // 「走多久 / 去哪一带」只影响步行半径；漫游的距离由环带决定，
+                        // 摆着这两个选择只会让人以为它们有用，所以漫游时收起。
+                        if store.selectedScope == .walk {
+                            durationSection
+                        }
+                        moodSection
+                        if store.selectedScope == .walk {
+                            areaSection
+                        }
+                        actionSection
+
+                        if failureReason != nil {
+                            BoxFailureView(
+                                reason: failureReason ?? "no-real-place",
+                                reports: failureReports,
+                                onExpand: { search(extraWide: true) },
+                                onRelocate: { showLocationPicker = true },
+                                diagnostic: locationIssue,
+                                onRetryLocation: { locateThenSearch() },
+                                onOpenSettings: openLocationSettings,
+                                scope: store.selectedScope
+                            )
+                        }
                     }
-                }
-                .padding(.horizontal, WATheme.pagePadding)
-                .padding(.top, 8)
-                .padding(.bottom, 22)
-            }
-            .background(WATheme.cream)
-            .navigationTitle("这次的盲盒")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消", action: onCancel)
+                    .padding(.horizontal, WATheme.pagePadding)
+                    .padding(.top, 8)
+                    .padding(.bottom, 22)
                 }
             }
+            .background(WAPaperBackground())
+            .toolbar(.hidden, for: .navigationBar)
         }
         .presentationDetents([.fraction(0.92)])
         .presentationDragIndicator(.visible)
@@ -78,6 +80,31 @@ struct BoxSetupSheet: View {
                 search(extraWide: true)
             }
         }
+    }
+
+    // MARK: 标题行
+
+    /// 自绘标题行：取消在左、标题居中。系统导航栏在这个高度上会撑出大胶囊按钮，
+    /// 与「静测绘」的 20pt 标题 + 文字按钮不搭，所以让位给内容自己排版。
+    private var sheetHeader: some View {
+        ZStack {
+            Text("这次的盲盒")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(WATheme.ink)
+
+            HStack {
+                Button(action: onCancel) {
+                    Text("取消")
+                        .font(.system(size: 15))
+                        .foregroundStyle(WATheme.ink2)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(height: 44)
     }
 
     // MARK: 现在（环境性盲盒：时段决定去哪一类地方）
@@ -125,6 +152,10 @@ struct BoxSetupSheet: View {
             }
             .background(WATheme.paper)
             .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
+                    .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+            }
 
             if store.selectedScope == .roam {
                 VStack(alignment: .leading, spacing: 6) {
@@ -155,10 +186,10 @@ struct BoxSetupSheet: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(scope.title)
-                        .font(.body)
+                        .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(WATheme.ink)
                     Text(scope.subtitle)
-                        .font(.footnote)
+                        .font(.system(size: 12))
                         .foregroundStyle(WATheme.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.leading)
@@ -186,19 +217,17 @@ struct BoxSetupSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             WAMicroLabel("走多久")
 
-            Picker("走多久", selection: Binding(
-                get: { store.selectedDuration },
-                set: { selectDuration($0) }
-            )) {
-                ForEach(WalkDuration.allCases) { duration in
-                    Text("\(duration.rawValue) 分钟").tag(duration)
-                }
-            }
-            .pickerStyle(.segmented)
+            WASegmented(
+                items: WalkDuration.allCases.map { WASegmented<WalkDuration>.Item(value: $0, title: "\($0.rawValue) 分钟") },
+                selection: Binding(
+                    get: { store.selectedDuration },
+                    set: { selectDuration($0) }
+                )
+            )
 
             Text(durationCaption(store.selectedDuration))
-                .font(.footnote)
-                .foregroundStyle(WATheme.ink2)
+                .font(.system(size: 12))
+                .foregroundStyle(WATheme.ink3)
         }
     }
 
@@ -226,6 +255,10 @@ struct BoxSetupSheet: View {
             }
             .background(WATheme.paper)
             .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
+                    .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+            }
         }
     }
 
@@ -273,24 +306,25 @@ struct BoxSetupSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             WAMicroLabel("去哪一带")
 
-            Picker("区域", selection: Binding(
-                get: { store.selectedArea },
-                set: { store.selectedArea = $0 }
-            )) {
-                Text("附近").tag(Area?.none)
-                ForEach([Area.river, Area.oldtown], id: \.self) { area in
-                    Text(area.label).tag(Area?.some(area))
+            HStack(spacing: 8) {
+                areaChip(title: "附近", isSelected: store.selectedArea == nil) {
+                    store.selectedArea = nil
+                }
+                areaChip(title: Area.river.label, isSelected: store.selectedArea == .river) {
+                    store.selectedArea = .river
+                }
+                areaChip(title: Area.oldtown.label, isSelected: store.selectedArea == .oldtown) {
+                    store.selectedArea = .oldtown
                 }
             }
-            .pickerStyle(.segmented)
         }
     }
+
+    // MARK: 按钮
 
     private func areaChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         WAPill(title: title, selected: isSelected, action: action)
     }
-
-    // MARK: 按钮
 
     private var actionSection: some View {
         VStack(spacing: 10) {
@@ -304,8 +338,8 @@ struct BoxSetupSheet: View {
 
             Button("今天不想出门", action: onCancel)
                 .buttonStyle(.plain)
-                .font(.body)
-                .foregroundStyle(WATheme.amber)
+                .font(.system(size: 13))
+                .foregroundStyle(WATheme.ink2)
 
             if isLookingUp {
                 HStack(spacing: 6) {

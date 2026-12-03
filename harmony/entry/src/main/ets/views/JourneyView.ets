@@ -752,7 +752,7 @@ export struct JourneyView {
       Row({ space: 6 }) {
         Text(this.distanceCopy(this.remainingMeters()))
           .fontSize(38)
-          .fontWeight(FontWeight.Bold)
+          .fontWeight(FontWeight.Medium)
           .fontColor(WAColor.ink)
         Text('到停车圈')
           .fontSize(WAFont.bodySm)
@@ -783,9 +783,10 @@ export struct JourneyView {
             .fontWeight(FontWeight.Medium)
             .fontColor(WAColor.iconOnBrand)
         }
-        .type(ButtonType.Capsule)
-        .height(40)
+        .type(ButtonType.Normal)
+        .height(WASize.primaryHeight)
         .layoutWeight(1)
+        .borderRadius(WASize.cardRadiusSm)
         .backgroundColor(WAColor.amber)
         .onClick(() => {
           this.openParkingNavigation();
@@ -797,11 +798,11 @@ export struct JourneyView {
             .fontWeight(FontWeight.Medium)
             .fontColor(WAColor.ink2)
         }
-        .type(ButtonType.Capsule)
-        .height(40)
+        .type(ButtonType.Normal)
+        .height(WASize.primaryHeight)
         .layoutWeight(1)
+        .borderRadius(WASize.cardRadiusSm)
         .backgroundColor(WAColor.paper2)
-        .border({ width: 1, color: WAColor.line, radius: WASize.chipRadius })
         .onClick(() => {
           this.markParked();
         })
@@ -954,8 +955,8 @@ export struct JourneyView {
       .type(ButtonType.Capsule)
       .height(28)
       .padding({ left: 11, right: 11 })
-      .backgroundColor('#1AFA2A2D')
-      .border({ width: 1, color: '#33FA2A2D', radius: WASize.chipRadius })
+      .backgroundColor('#1AD64545')
+      .border({ width: 1, color: '#33D64545', radius: WASize.chipRadius })
       .onClick(() => {
         this.pauseOnly();
         this.confirmAbort = true;
@@ -985,7 +986,7 @@ export struct JourneyView {
             : (this.approximateOnly ? WAColor.gold : WAColor.teal))
       }
       .padding({ left: 9, right: 9, top: 4, bottom: 4 })
-      .backgroundColor(this.watchFailed ? '#1AFA2A2D'
+      .backgroundColor(this.watchFailed ? '#1AD64545'
         : (this.approximateOnly ? '#1AE84026' : WAColor.tealSoft))
       .borderRadius(WASize.chipRadius)
       .onClick(() => {
@@ -1211,7 +1212,7 @@ export struct JourneyView {
           .borderRadius(WASize.cardRadiusSm)
         Text(this.activeManeuverGlyph())
           .fontSize(26)
-          .fontWeight(FontWeight.Bold)
+          .fontWeight(FontWeight.Medium)
           .fontColor(this.activeManeuverDistance() <= 15 ? WAColor.paper : WAColor.amberDeep)
       }
 
@@ -1288,7 +1289,7 @@ export struct JourneyView {
           if (this.navigationRemainingMeters() >= 1000) {
             Text((this.navigationRemainingMeters() / 1000).toFixed(1))
               .fontSize(this.isShort() ? 46 : WAFont.digits)
-              .fontWeight(FontWeight.Bold)
+              .fontWeight(FontWeight.Medium)
               .fontColor(WAColor.ink)
             Text(' 公里')
               .fontSize(WAFont.titleMd)
@@ -1297,7 +1298,7 @@ export struct JourneyView {
           } else {
             Text(String(this.navigationRemainingMeters()))
               .fontSize(this.isShort() ? 46 : WAFont.digits)
-              .fontWeight(FontWeight.Bold)
+              .fontWeight(FontWeight.Medium)
               .fontColor(WAColor.ink)
             Text(' 米')
               .fontSize(WAFont.titleMd)
@@ -1312,7 +1313,7 @@ export struct JourneyView {
         if (!this.hasNavigationProgress()) {
           Text(this.bearingGlyph())
             .fontSize(34)
-            .fontWeight(FontWeight.Bold)
+            .fontWeight(FontWeight.Medium)
             .fontColor(WAColor.amberDeep)
         }
       }
@@ -1401,7 +1402,7 @@ export struct JourneyView {
           .width(26)
           .height(26)
           .fill(this.isClueUnlocked(index) ? '#292E7D78' : WAColor.paper2)
-          .stroke(this.isClueUnlocked(index) ? '#662E7D78' : WAColor.line)
+          .stroke(this.isClueUnlocked(index) ? '#660F8F7A' : WAColor.line)
           .strokeWidth(1)
 
         if (this.isClueUnlocked(index)) {
@@ -1412,7 +1413,7 @@ export struct JourneyView {
         } else {
           Text(String(index + 1))
             .fontSize(WAFont.microSm)
-            .fontWeight(FontWeight.Bold)
+            .fontWeight(FontWeight.Medium)
             .fontColor(WAColor.ink3)
         }
       }
@@ -1435,7 +1436,6 @@ export struct JourneyView {
         .backgroundColor(WAColor.paper)
         .borderRadius(18)
         .border({ width: 1, color: WAColor.line, radius: 18 })
-        .shadow({ radius: 10, color: WAColor.shadowSoft, offsetX: 0, offsetY: 6 })
       } else {
         Row({ space: 8 }) {
           SymbolGlyph($r('sys.symbol.lock'))
@@ -1451,7 +1451,7 @@ export struct JourneyView {
         }
         .width('100%')
         .padding({ left: 14, right: 14, top: 12, bottom: 12 })
-        .backgroundColor('#8CFBF4E9')
+        .backgroundColor('#8CF2F3F5')
         .borderRadius(18)
         .border({ width: 1, color: WAColor.line, style: BorderStyle.Dashed, radius: 18 })
       }
@@ -1626,7 +1626,7 @@ export struct JourneyView {
         Column({ space: 14 }) {
           Text('到了')
             .fontSize(46)
-            .fontWeight(FontWeight.Bold)
+            .fontWeight(FontWeight.Medium)
             .fontColor(WAColor.creamOnStage)
           Text('这个地点，只为你亮一次。')
             .fontSize(WAFont.bodySm)
@@ -1677,7 +1677,7 @@ export struct JourneyView {
             .fontColor(WAColor.creamOnStage)
         }
         .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-        .backgroundColor('#CC182431')
+        .backgroundColor('#CC14161A')
         .borderRadius(WASize.chipRadius)
         .position({ x: 0, y: 96 })
         .width('100%')
@@ -1845,7 +1845,7 @@ export struct JourneyView {
                   .fontColor(WAColor.amber)
                 Text('到了，拍照打卡吧！')
                   .fontSize(WAFont.titleSm)
-                  .fontWeight(FontWeight.Bold)
+                  .fontWeight(FontWeight.Medium)
                   .fontColor(WAColor.ink)
               }
               .alignItems(HorizontalAlign.Start)

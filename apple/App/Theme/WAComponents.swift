@@ -1,12 +1,22 @@
 import SwiftUI
 
 // MARK: - 纸面背景
-// v3：底色是一条中性冷灰梯，不再叠噪点。
-// 噪点纹理在 3x 屏上会因为缩放产生摩尔纹，视觉上就是「页面脏」。
+// v5「静测绘」：中性纸面底 + 一道极轻的顶部冷光，不做噪点、不做网格。
+// 网格在 3x 屏和滚动时会产生摩尔纹，视觉上就是「页面脏」。
 
 struct WAPaperBackground: View {
     var body: some View {
-        WATheme.cream.ignoresSafeArea()
+        ZStack(alignment: .top) {
+            WATheme.canvas.ignoresSafeArea()
+            LinearGradient(
+                colors: [Color.white.opacity(0.55), Color.white.opacity(0)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 260)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
+        }
     }
 }
 
@@ -34,16 +44,18 @@ struct WAPseudoRandom {
 
 // MARK: - 卡片
 
-/// 分组卡片：系统卡片色 + 圆角。不加描边、不加投影——
-/// 系统的「分组背景 / 卡片」两档色本身就分层，描边会让它重新变成网页卡片。
+/// 卡片面：surface 底 + 1px 发丝描边 + 20 圆角。
+/// v5 起不再依赖系统分组色分层——描边就是分层，投影只留给浮层。
 struct WACard<Content: View>: View {
     private let padding: CGFloat
     private let background: Color
+    private let showsBorder: Bool
     private let content: Content
 
-    init(padding: CGFloat = 16, background: Color = WATheme.paper, @ViewBuilder content: () -> Content) {
+    init(padding: CGFloat = 16, background: Color = WATheme.paper, showsBorder: Bool = true, @ViewBuilder content: () -> Content) {
         self.padding = padding
         self.background = background
+        self.showsBorder = showsBorder
         self.content = content()
     }
 
@@ -52,6 +64,12 @@ struct WACard<Content: View>: View {
             .padding(padding)
             .background(background)
             .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
+            .overlay {
+                if showsBorder {
+                    RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
+                        .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+                }
+            }
     }
 }
 
@@ -64,10 +82,34 @@ struct WAHairline: View {
     }
 }
 
+/// 刻度分割线：一条发丝线，两端各伸出一小段 8pt 竖刻度（图纸标注的语气）。
+/// 用作小节标题与内容之间的分隔，比整条横线安静，也比什么都不画有结构。
+struct WATickRule: View {
+    var ticks: Bool = true
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Rectangle()
+                .fill(WATheme.line)
+                .frame(height: 1 / UIScreen.main.scale)
+
+            if ticks {
+                HStack(spacing: 0) {
+                    Rectangle().fill(WATheme.line).frame(width: 1, height: 8)
+                    Spacer(minLength: 0)
+                    Rectangle().fill(WATheme.line).frame(width: 1, height: 8)
+                }
+            }
+        }
+        .frame(height: 8)
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - 文本
 
-/// 小节微标：句首大写中文、不追踪。
-/// v1 用的是「全大写 + 字距 .08em」的网页表单标签写法，中文上只会显得挤。
+/// 小节微标：11pt 中等字重 + 0.2 字距，色取 ink3。
+/// 只做「读数单位 / 小标签」，不承担标题职责。
 struct WAMicroLabel: View {
     private let text: String
     private let tint: Color
@@ -79,38 +121,45 @@ struct WAMicroLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.footnote)
+            .font(.system(size: 11, weight: .medium))
+            .tracking(0.2)
             .foregroundStyle(tint)
             .textCase(nil)
     }
 }
 
-/// 小节标题：与系统 Form section header 一致（小号、次要色、不追踪）
+/// 小节标题：16pt 半粗 + 右侧 12pt 弱色 meta，中间一条带刻度的发丝线。
+/// v5 的结构标记：标题不靠字号压人，靠这条刻度线建立版面秩序。
 struct WASectionHeader: View {
     let title: String
     var trailingTitle: String? = nil
     var action: (() -> Void)? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title)
-                .font(.headline)
-                .foregroundStyle(WATheme.ink)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(WATheme.ink)
 
-            Spacer(minLength: 0)
+                Spacer(minLength: 0)
 
-            if let trailingTitle, let action {
-                Button(action: action) {
+                if let trailingTitle, let action {
+                    Button(action: action) {
+                        Text(trailingTitle)
+                            .font(.system(size: 12))
+                            .foregroundStyle(WATheme.amberDeep)
+                    }
+                    .buttonStyle(.plain)
+                } else if let trailingTitle {
                     Text(trailingTitle)
-                        .font(.subheadline)
-                        .foregroundStyle(WATheme.amber)
+                        .font(.system(size: 12))
+                        .foregroundStyle(WATheme.ink3)
+                        .monospacedDigit()
                 }
-                .buttonStyle(.plain)
-            } else if let trailingTitle {
-                Text(trailingTitle)
-                    .font(.subheadline)
-                    .foregroundStyle(WATheme.ink2)
             }
+
+            WATickRule()
         }
     }
 }
@@ -124,27 +173,27 @@ struct WAPressEffectStyle: ButtonStyle {
     }
 }
 
-/// 主 CTA：系统填充按钮形态（tint 底 + 白字 + 高度 50 + 连续圆角）。
-/// v4 去掉主色投影 —— iOS 的实心按钮不投影。
+/// 主 CTA：accent 实底 + 白字，高度 50，圆角 14。
+/// 一屏只允许出现一颗（唯一彩色主操作）。
 struct WAPrimaryButton: View {
     let title: String
     var icon: String? = nil
     var caption: String? = nil
-    var height: CGFloat = 50
+    var height: CGFloat = WATheme.primaryButtonHeight
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: 7) {
                 if let icon {
                     Image(systemName: icon)
                         .font(.system(size: 15, weight: .semibold))
                 }
                 Text(title)
-                    .font(WAType.cta())
+                    .font(.system(size: 16, weight: .semibold))
                 if let caption {
                     Text(caption)
-                        .font(.caption2.weight(.semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1.5)
                         .background(Color.white.opacity(0.22))
@@ -155,13 +204,13 @@ struct WAPrimaryButton: View {
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .background(WATheme.amber)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: WATheme.controlRadius, style: .continuous))
         }
         .buttonStyle(WAPressEffectStyle())
     }
 }
 
-/// 次级按钮：系统「灰色填充按钮」形态（secondarySystemFill 底 + 强调字）
+/// 次级按钮：凹槽底 + 主色字，圆角 14。
 struct WASecondaryButton: View {
     let title: String
     var icon: String? = nil
@@ -170,18 +219,19 @@ struct WASecondaryButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: 7) {
                 if let icon {
                     Image(systemName: icon)
                         .font(.system(size: 14, weight: .semibold))
                 }
-                Text(title).font(WAType.cta(15))
+                Text(title)
+                    .font(.system(size: 15, weight: .medium))
             }
-            .foregroundStyle(WATheme.amber)
+            .foregroundStyle(WATheme.amberDeep)
             .frame(maxWidth: .infinity)
             .frame(height: height)
-            .background(Color(.secondarySystemFill))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(WATheme.sunken)
+            .clipShape(RoundedRectangle(cornerRadius: WATheme.controlRadius, style: .continuous))
         }
         .buttonStyle(WAPressEffectStyle())
     }
@@ -190,14 +240,14 @@ struct WASecondaryButton: View {
 /// 圆形图标按钮（导航栏里那种）：无描边、无底色，只有图标
 struct WAIconButton: View {
     let systemName: String
-    var size: CGFloat = 34
+    var size: CGFloat = 44
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: size * 0.46, weight: .regular))
-                .foregroundStyle(WATheme.amber)
+                .font(.system(size: size * 0.42, weight: .regular))
+                .foregroundStyle(WATheme.ink)
                 .frame(width: size, height: size)
                 .contentShape(Circle())
         }
@@ -205,7 +255,8 @@ struct WAIconButton: View {
     }
 }
 
-/// 筛选 chip：未选中 = 灰填充；选中 = 强调色填充 + 白字（系统 Segmented/Filter 的写法）
+/// 筛选 chip：未选中 = 凹槽底 + ink2；选中 = accentSoft 底 + accent 字 + accent 描边。
+/// 不用实底反白——实底留给主按钮，chip 是状态不是行动。
 struct WAPill: View {
     let title: String
     var selected: Bool = false
@@ -214,15 +265,122 @@ struct WAPill: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.subheadline.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? Color.white : WATheme.ink)
+                .font(.system(size: 13, weight: selected ? .medium : .regular))
+                .foregroundStyle(selected ? WATheme.amberDeep : WATheme.ink2)
                 .lineLimit(1)
                 .padding(.horizontal, 14)
                 .frame(height: 32)
-                .background(selected ? WATheme.amber : Color(.secondarySystemFill))
+                .background(selected ? WATheme.amberSoft : WATheme.sunken)
                 .clipShape(Capsule())
+                .overlay {
+                    Capsule()
+                        .strokeBorder(selected ? WATheme.amber.opacity(0.35) : Color.clear, lineWidth: 1)
+                }
         }
         .buttonStyle(WAPressEffectStyle())
+    }
+}
+
+// MARK: - 分段控件
+
+/// 分段控件：凹槽容器 + 选中块浮起（白面 + 发丝描边），整体 44 高、14 圆角。
+/// 取代系统 segmented —— 系统控件的胶囊形与「静测绘」的 14 圆角体系冲突。
+struct WASegmented<T: Hashable>: View {
+    struct Item: Identifiable {
+        let value: T
+        let title: String
+        var id: String { title }
+    }
+
+    let items: [Item]
+    @Binding var selection: T
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(items) { item in
+                let active = item.value == selection
+                Button {
+                    selection = item.value
+                } label: {
+                    Text(item.title)
+                        .font(.system(size: 14, weight: active ? .semibold : .regular))
+                        .foregroundStyle(active ? WATheme.ink : WATheme.ink2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .background(active ? WATheme.paper : Color.clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .overlay {
+                            if active {
+                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .strokeBorder(WATheme.line, lineWidth: 1)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(2)
+        .background(WATheme.sunken)
+        .clipShape(RoundedRectangle(cornerRadius: WATheme.controlRadius, style: .continuous))
+    }
+}
+
+// MARK: - 读数
+
+/// 单个读数：大数字 + 小单位 + 小标签，数字等宽。
+struct WAReadout: View {
+    let value: String
+    var unit: String? = nil
+    var label: String? = nil
+    var valueSize: CGFloat = 17
+    var alignment: HorizontalAlignment = .center
+
+    var body: some View {
+        VStack(alignment: alignment, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(value)
+                    .font(WATheme.readout(valueSize))
+                    .foregroundStyle(WATheme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if let unit {
+                    Text(unit)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(WATheme.ink3)
+                }
+            }
+            if let label {
+                Text(label)
+                    .font(.system(size: 11, weight: .medium))
+                    .tracking(0.2)
+                    .foregroundStyle(WATheme.ink3)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: alignment == .leading ? .leading : .center)
+    }
+}
+
+/// 读数条：一行读数，列与列之间一条 20pt 高的发丝竖线。
+struct WAReadoutRow: View {
+    /// (值, 单位, 标签)
+    let items: [(String, String?, String)]
+    var valueSize: CGFloat = 17
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                WAReadout(value: item.0, unit: item.1, label: item.2, valueSize: valueSize)
+                if index < items.count - 1 {
+                    Rectangle()
+                        .fill(WATheme.line)
+                        .frame(width: 1, height: 20)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -257,8 +415,7 @@ struct WARarityDot: View {
 
 // MARK: - 统计
 
-/// 首页快捷统计。v1 给每格加了一条左侧竖线（网页表格的写法），
-/// v3 去掉竖线，改用间距分组 + 三档文字层级。
+/// 首页快捷统计的一格：数字 26 等宽、标签 11 弱色。
 struct WAStatCell: View {
     let value: String
     let title: String
@@ -266,13 +423,14 @@ struct WAStatCell: View {
     var body: some View {
         VStack(alignment: .center, spacing: 2) {
             Text(value)
-                .font(.title3.weight(.semibold))
+                .font(.system(size: 26, weight: .medium).monospacedDigit())
                 .foregroundStyle(WATheme.ink)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.6)
             Text(title)
-                .font(.caption)
-                .foregroundStyle(WATheme.ink2)
+                .font(.system(size: 11, weight: .medium))
+                .tracking(0.2)
+                .foregroundStyle(WATheme.ink3)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
@@ -280,23 +438,29 @@ struct WAStatCell: View {
     }
 }
 
-/// 三栏统计：系统「分组卡片里的一行三列」形态
+/// 三栏统计：surface 卡片里的一行三列，列间 1px 竖线。
 struct WAStatsRow: View {
     let items: [(String, String)]
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .center, spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 WAStatCell(value: item.0, title: item.1)
                 if index < items.count - 1 {
-                    Divider().frame(height: 32)
+                    Rectangle()
+                        .fill(WATheme.line)
+                        .frame(width: 1, height: 26)
                 }
             }
         }
         .padding(.vertical, 14)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
         .background(WATheme.paper)
         .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
+                .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+        }
     }
 }
 

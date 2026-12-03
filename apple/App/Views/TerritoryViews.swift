@@ -18,21 +18,21 @@ struct TerritoryCardView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 ZStack {
-                    Circle().fill(color)
+                    Circle().fill(WATheme.sunken)
                     Text(info.rank.seal)
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(.white)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(WATheme.ink)
                 }
                 .frame(width: 48, height: 48)
                 .accessibilityLabel("\(info.rank.title)印章")
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(info.rank.title)
-                        .font(.headline)
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(WATheme.ink)
                     Text(info.rank.desc)
-                        .font(.subheadline)
-                        .foregroundStyle(WATheme.ink2)
+                        .font(.system(size: 12))
+                        .foregroundStyle(WATheme.ink3)
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
@@ -45,27 +45,34 @@ struct TerritoryCardView: View {
             if stats.hasTerritory {
                 HStack(spacing: 0) {
                     territoryStat(TerritoryMath.formatArea(stats.areaKm2), "疆域面积")
-                    Divider().frame(height: 26)
+                    statDivider
                     territoryStat("\(stats.pointCount)", "占领地点")
-                    Divider().frame(height: 26)
+                    statDivider
                     territoryStat("\(Int(stats.spanM.rounded()))", "最长跨度", unit: "m")
                 }
 
-                ProgressView(value: info.progress)
-                    .tint(color)
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(WATheme.sunken)
+                        Capsule()
+                            .fill(WATheme.ink)
+                            .frame(width: max(4, geo.size.width * info.progress))
+                    }
+                }
+                .frame(height: 4)
 
                 if info.capped {
                     Text("边界够大了，但只有 \(stats.pointCount) 个探索点 · 再探索 \(info.pointsNeeded) 个点才能晋\(info.next?.title ?? info.blockedBy?.title ?? "")")
-                        .font(.caption)
-                        .foregroundStyle(WATheme.ink2)
+                        .font(.system(size: 12))
+                        .foregroundStyle(WATheme.ink3)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text(info.next.map { next in
                         let suffix = info.pointsNeeded > 0 ? "（还需 \(info.pointsNeeded) 个探索点）" : ""
                         return "再扩 \(TerritoryMath.formatArea(info.toNextKm2)) 晋\(next.title)\(suffix)"
                     } ?? "已是最高爵位 · 疆域无出其右")
-                        .font(.caption)
-                        .foregroundStyle(WATheme.ink2)
+                        .font(.system(size: 12))
+                        .foregroundStyle(WATheme.ink3)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
@@ -78,24 +85,33 @@ struct TerritoryCardView: View {
                 }
             }
         }
-        .padding(16)
+        .padding(18)
         .background(WATheme.paper)
         .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
+                .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+        }
+    }
+
+    private var statDivider: some View {
+        Rectangle().fill(WATheme.line).frame(width: 1, height: 26)
     }
 
     private func territoryStat(_ value: String, _ title: String, unit: String? = nil) -> some View {
         VStack(spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value)
-                    .font(.headline)
-                    .monospacedDigit()
+                    .font(.system(size: 18, weight: .medium).monospacedDigit())
+                    .foregroundStyle(WATheme.ink)
                 if let unit {
-                    Text(unit).font(.caption).foregroundStyle(WATheme.ink2)
+                    Text(unit).font(.system(size: 10, weight: .medium)).foregroundStyle(WATheme.ink3)
                 }
             }
             Text(title)
-                .font(.caption)
-                .foregroundStyle(WATheme.ink2)
+                .font(.system(size: 11, weight: .medium))
+                .tracking(0.2)
+                .foregroundStyle(WATheme.ink3)
         }
         .frame(maxWidth: .infinity)
     }

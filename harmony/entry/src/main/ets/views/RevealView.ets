@@ -563,13 +563,13 @@ export struct RevealView {
           Row({ space: 6 }) {
             Text(String(index + 1))
               .fontSize(WAFont.microSm)
-              .fontWeight(FontWeight.Bold)
+              .fontWeight(FontWeight.Medium)
               .fontColor(WAColor.ember)
               .textAlign(TextAlign.Center)
               .width(16)
               .height(16)
               .borderRadius(8)
-              .backgroundColor('#1AFA2A2D')
+              .backgroundColor('#1AD64545')
             Text(step)
               .fontSize(WAFont.microSm)
               .fontColor(WAColor.ink2)
@@ -590,9 +590,9 @@ export struct RevealView {
     .width('100%')
     .alignItems(HorizontalAlign.Start)
     .padding(10)
-    .backgroundColor('#1AFA2A2D')
+    .backgroundColor('#1AD64545')
     .borderRadius(WASize.cardRadiusSm)
-    .border({ width: 1, color: '#33FA2A2D', radius: WASize.cardRadiusSm })
+    .border({ width: 1, color: '#33D64545', radius: WASize.cardRadiusSm })
   }
 
   /** 验证通过的小标识（让用户知道这张照片算数，并说清凭据来源） */
@@ -676,7 +676,7 @@ export struct RevealView {
 
           Text('你拍的')
             .fontSize(WAFont.micro)
-            .fontWeight(FontWeight.Bold)
+            .fontWeight(FontWeight.Medium)
             .fontColor(WAColor.iconOnBrand)
             .padding({ left: 9, right: 9 })
             .height(22)
@@ -1054,7 +1054,7 @@ export struct RevealView {
       Circle()
         .width(300)
         .height(300)
-        .fill(this.lightOn ? '#73E89B4C' : '#00E89B4C')
+        .fill(this.lightOn ? '#733B4CE0' : '#00E89B4C')
         .blur(46)
         .translate({ y: -this.winHeight * 0.08 })
 
@@ -1071,7 +1071,7 @@ export struct RevealView {
             .height(35)
             .backgroundColor(WAColor.kraftLid)
             .borderRadius(5)
-            .border({ width: 1.8, color: '#E6171410', radius: 5 })
+            .border({ width: 1.8, color: '#E614161A', radius: 5 })
             .rotate({ angle: this.lidUp ? -26 : 0 })
             .translate({ x: this.lidUp ? 36 : 0, y: this.lidUp ? -148 : -38 })
 
@@ -1079,7 +1079,7 @@ export struct RevealView {
           Column() {
             Text('?')
               .fontSize(50)
-              .fontWeight(FontWeight.Bold)
+              .fontWeight(FontWeight.Medium)
               .fontColor(WAColor.ink)
           }
           .width(140)
@@ -1087,7 +1087,7 @@ export struct RevealView {
           .justifyContent(FlexAlign.Center)
           .backgroundColor(WAColor.kraftBody)
           .borderRadius(8)
-          .border({ width: 1.8, color: '#E6171410', radius: 8 })
+          .border({ width: 1.8, color: '#E614161A', radius: 8 })
           .translate({ y: 26 })
         }
         .width(320)
@@ -1235,7 +1235,7 @@ export struct RevealView {
           .renderingStrategy(SymbolRenderingStrategy.SINGLE)
         Text(place.name)
           .fontSize(WAFont.title)
-          .fontWeight(FontWeight.Bold)
+          .fontWeight(FontWeight.Medium)
           .fontColor(WAColor.ink)
           .textAlign(TextAlign.Center)
           .maxLines(2)

@@ -60,7 +60,8 @@ struct SocialView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .background(WATheme.cream)
+        .scrollContentBackground(.hidden)
+        .background(WAPaperBackground())
         .navigationTitle("圈子")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -89,37 +90,47 @@ struct SocialView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("今晚一起走")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.8))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.82))
                 Spacer(minLength: 0)
                 Text("同频码")
-                    .font(.caption)
+                    .font(.system(size: 11, weight: .medium))
+                    .tracking(0.2)
                     .foregroundStyle(.white.opacity(0.6))
             }
 
             Text(store.togetherCode)
-                .font(.system(.title, design: .monospaced).weight(.bold))
+                .font(.system(size: 30, weight: .semibold, design: .monospaced))
+                .tracking(4)
                 .foregroundStyle(.white)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.6)
                 .textSelection(.enabled)
+                .padding(.top, 2)
 
             Text("朋友输这串码，各自开盒，回来交换线索")
-                .font(.footnote)
+                .font(.system(size: 12))
                 .foregroundStyle(.white.opacity(0.75))
                 .fixedSize(horizontal: false, vertical: true)
 
             Button(action: copyTogetherCode) {
-                Label("复制", systemImage: "doc.on.doc")
-                    .font(.subheadline.weight(.medium))
+                HStack(spacing: 5) {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("复制")
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .foregroundStyle(WATheme.amberDeep)
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+                .background(.white)
+                .clipShape(Capsule())
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.white)
-            .foregroundStyle(WATheme.amber)
-            .padding(.top, 4)
+            .buttonStyle(.plain)
+            .padding(.top, 6)
             .accessibilityLabel("复制同频码 \(store.togetherCode)")
         }
-        .padding(16)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(WATheme.amber)
         .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
@@ -130,15 +141,14 @@ struct SocialView: View {
     private func leaderboardRow(rank: Int, entry: LeaderboardEntry) -> some View {
         HStack(spacing: 10) {
             Text("\(rank)")
-                .font(.footnote.weight(.medium))
-                .monospacedDigit()
+                .font(.system(size: 12, weight: .medium).monospacedDigit())
                 .foregroundStyle(rankColor(rank))
                 .frame(width: 18, alignment: .leading)
 
             Text(entry.emoji)
-                .font(.footnote)
-                .frame(width: 28, height: 28)
-                .background(Color(.secondarySystemFill))
+                .font(.system(size: 12))
+                .frame(width: 30, height: 30)
+                .background(WATheme.sunken)
                 .clipShape(Circle())
 
             HStack(spacing: 6) {
@@ -155,8 +165,7 @@ struct SocialView: View {
             Spacer(minLength: 0)
 
             Text("\(entry.score)")
-                .font(.body.weight(.medium))
-                .monospacedDigit()
+                .font(.system(size: 15, weight: .medium).monospacedDigit())
                 .foregroundStyle(WATheme.ink2)
         }
         .padding(.vertical, 2)

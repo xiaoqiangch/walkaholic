@@ -77,7 +77,7 @@ export struct WaDataSourcePanel {
 
             Text('数据源')
               .fontSize(WAFont.hero)
-              .fontWeight(FontWeight.Bold)
+              .fontWeight(FontWeight.Medium)
               .fontColor(WAColor.ink)
 
             Blank()

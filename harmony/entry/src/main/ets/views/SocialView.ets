@@ -109,7 +109,7 @@ export struct SocialView {
     Row() {
       Text('圈子')
         .fontSize(WAFont.hero)
-        .fontWeight(FontWeight.Bold)
+        .fontWeight(FontWeight.Medium)
         .fontColor(WAColor.ink)
 
       Blank()
@@ -150,14 +150,14 @@ export struct SocialView {
 
       Text('把这串码给朋友，各自开盒。')
         .fontSize(WAFont.captionSm)
-        .fontColor('#A6171410')
+        .fontColor('#A614161A')
         .width('100%')
         .margin({ top: 4 })
 
       Row({ space: 12 }) {
         Text(this.snapshot.togetherCode.length > 0 ? this.snapshot.togetherCode : '— — — — — —')
           .fontSize(26)
-          .fontWeight(FontWeight.Bold)
+          .fontWeight(FontWeight.Medium)
           .fontColor(WAColor.ink)
           .letterSpacing(6)
 
@@ -171,7 +171,7 @@ export struct SocialView {
         .type(ButtonType.Capsule)
         .height(30)
         .padding({ left: 14, right: 14 })
-        .backgroundColor('#B3FFFBF3')
+        .backgroundColor('#B3FFFFFF')
         .border({ width: 1, color: WAColor.amberBorder, radius: WASize.chipRadius })
         .onClick(() => {
           this.copyCode();
@@ -182,7 +182,7 @@ export struct SocialView {
 
       Text('好友输入同频码，各自开盒，结束后交换线索')
         .fontSize(WAFont.captionSm)
-        .fontColor('#A6171410')
+        .fontColor('#A614161A')
         .width('100%')
         .margin({ top: 10 })
     }
@@ -191,7 +191,7 @@ export struct SocialView {
     .padding(18)
     .backgroundColor(WAColor.paper)
     .borderRadius(WASize.cardRadius)
-    .border({ width: 1, color: '#52E89B4C', radius: WASize.cardRadius })
+    .border({ width: 1, color: '#523B4CE0', radius: WASize.cardRadius })
     .shadow({ radius: 18, color: WAColor.shadow, offsetX: 0, offsetY: 12 })
   }
 
@@ -200,7 +200,7 @@ export struct SocialView {
     Row({ space: 12 }) {
       Text(String(this.rankOf(entry)))
         .fontSize(WAFont.titleSm)
-        .fontWeight(FontWeight.Bold)
+        .fontWeight(FontWeight.Medium)
         .fontColor(this.rankOf(entry) <= 3 ? WAColor.amberDeep : WAColor.ink3)
         .width(22)
 
@@ -219,7 +219,7 @@ export struct SocialView {
       if (entry.isMe) {
         Text('你')
           .fontSize(WAFont.microSm)
-          .fontWeight(FontWeight.Bold)
+          .fontWeight(FontWeight.Medium)
           .fontColor(WAColor.amberDeep)
           .padding({ left: 5, right: 5, top: 2, bottom: 2 })
           .backgroundColor(WAColor.amberSoftStrong)
@@ -234,7 +234,7 @@ export struct SocialView {
     }
     .width('100%')
     .padding({ left: 12, right: 12, top: 9, bottom: 9 })
-    .backgroundColor(entry.isMe ? '#12E89B4C' : Color.Transparent)
+    .backgroundColor(entry.isMe ? '#EDEFFF' : Color.Transparent)
   }
 
   @Builder
@@ -394,7 +394,6 @@ export struct SocialView {
     .backgroundColor(WAColor.paper)
     .borderRadius(WASize.cardRadius)
     .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
-    .shadow({ radius: 12, color: WAColor.shadowSoft, offsetX: 0, offsetY: 8 })
     .margin({ bottom: 12 })
   }
 

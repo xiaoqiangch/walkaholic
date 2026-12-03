@@ -1261,17 +1261,7 @@ struct JourneyView: View {
                 .disabled(true)
                 .opacity(0.55)
 
-                Button(action: switchToDemo) {
-                    Text("先用演示模式继续")
-                        .font(WATheme.caption(12))
-                        .foregroundStyle(WATheme.ink2)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(WATheme.paper2)
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(WATheme.line, lineWidth: 1))
-                }
-                .buttonStyle(WAPressEffectStyle())
+                WASecondaryButton(title: "先用演示模式继续", height: 44, action: switchToDemo)
 
             case .demo:
                 // 漫游的开车段：按 1 公里一步，50 米一步没法把 20 公里走完
@@ -1284,17 +1274,7 @@ struct JourneyView: View {
                 .disabled(isPaused)
                 .opacity(isPaused ? 0.55 : 1)
 
-                Button(action: arriveNow) {
-                    Text("我到了")
-                        .font(WATheme.title(14))
-                        .foregroundStyle(WATheme.ink2)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
-                        .background(WATheme.paper2)
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(WATheme.line, lineWidth: 1))
-                }
-                .buttonStyle(WAPressEffectStyle())
+                WASecondaryButton(title: "我到了", height: 44, action: arriveNow)
             }
         }
     }
@@ -1357,37 +1337,20 @@ struct JourneyView: View {
                     .foregroundStyle(WATheme.ink2)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Button(action: confirmArrivalCheckIn) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "camera.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                        Text("立即拍照打卡")
-                            .font(WAType.cta(15))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(WATheme.amberDeep)
-                    .clipShape(Capsule())
-                }
-                .buttonStyle(WAPressEffectStyle())
+                WAPrimaryButton(
+                    title: "立即拍照打卡",
+                    icon: "camera.fill",
+                    height: 48,
+                    action: confirmArrivalCheckIn
+                )
 
-                Button {
+                WASecondaryButton(title: "先看看盲盒卡片", height: 44) {
                     withAnimation(WAAnimation.quick) {
                         showArrivalDialog = false
                     }
                     revealAutoCheckIn = false
                     triggerArrival()
-                } label: {
-                    Text("先看看盲盒卡片")
-                        .font(WATheme.title(14))
-                        .foregroundStyle(WATheme.ink)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 40)
-                        .background(WATheme.paper2)
-                        .clipShape(Capsule())
                 }
-                .buttonStyle(WAPressEffectStyle())
 
                 Button {
                     withAnimation(WAAnimation.quick) {

@@ -250,6 +250,39 @@ export struct HomeView {
   // 区块
   // ============================================================
 
+  private scopeRangeText(): string {
+    if (this.snapshot.selectedScope === ExploreScope.Roam) {
+      return '10–45';
+    }
+    return String(Math.round(this.durationRadiusMeters() / 100) / 10);
+  }
+
+  @Builder
+  readoutCell(value: string, unit: string, label: string) {
+    Column({ space: 2 }) {
+      Row({ space: 2 }) {
+        Text(value)
+          .fontSize(WAFont.titleSm)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(WAColor.ink)
+          .maxLines(1)
+        if (unit.length > 0) {
+          Text(unit)
+            .fontSize(WAFont.micro)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(WAColor.ink3)
+        }
+      }
+      .alignItems(VerticalAlign.Bottom)
+
+      Text(label)
+        .fontSize(WAFont.micro)
+        .fontColor(WAColor.ink3)
+    }
+    .layoutWeight(1)
+    .alignItems(HorizontalAlign.Center)
+  }
+
   @Builder
   topBar() {
     Row({ space: 8 }) {
@@ -287,32 +320,43 @@ export struct HomeView {
   @Builder
   heroText() {
     Column({ space: 6 }) {
+      Text('今天，想去哪儿？')
+        .fontSize(WAFont.pageTitle)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(WAColor.ink)
+        .lineHeight(34)
+        .width('100%')
+
+      Text('不用选。让城市替你选。')
+        .fontSize(WAFont.bodySm)
+        .fontColor(WAColor.ink2)
+        .width('100%')
+
       // 环境性盲盒：时段决定文案（与 iOS HomeView.hero 一致）
       Row({ space: 5 }) {
         Text(momentEmoji(currentMoment()))
-          .fontSize(WAFont.caption)
+          .fontSize(WAFont.micro)
         Text(momentBoxTitle(currentMoment()))
-          .fontSize(WAFont.captionSm)
+          .fontSize(WAFont.caption)
           .fontWeight(FontWeight.Medium)
-          .fontColor(WAColor.amber)
+          .fontColor(WAColor.amberDeep)
+        Text('·')
+          .fontSize(WAFont.caption)
+          .fontColor(WAColor.ink3)
+        Text(momentLine(currentMoment()))
+          .fontSize(WAFont.caption)
+          .fontColor(WAColor.ink3)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
       }
       .alignItems(VerticalAlign.Center)
-
-      Text(momentLine(currentMoment()))
-        .fontSize(WAFont.bodySm)
-        .fontColor(WAColor.ink2)
-        .lineHeight(20)
-        .width('100%')
-
-      Text('目的地抽到才知道。走过去的路上，它不显示。')
-        .fontSize(WAFont.microSm)
-        .fontColor(WAColor.ink3)
-        .lineHeight(17)
-        .width('100%')
+      .width('100%')
+      .margin({ top: 4 })
     }
     .alignItems(HorizontalAlign.Start)
     .width('100%')
-    .margin({ top: 14, bottom: 16 })
+    .margin({ top: 18, bottom: 16 })
   }
 
   @Builder
@@ -340,7 +384,7 @@ export struct HomeView {
   blindBoxCard() {
     Column({ space: 0 }) {
       Row({ space: 6 }) {
-        WaMicroLabel({ text: '今日盲盒' })
+        WaMicroLabel({ text: '今日盲盒 · ' + (this.snapshot.selectedScope === ExploreScope.Roam ? '远程漫游' : this.selectedDurationMinutes() + ' 分钟') })
         Blank()
         if (this.hasActiveSession()) {
           this.resumeChip()
@@ -385,21 +429,39 @@ export struct HomeView {
       .justifyContent(FlexAlign.Center)
       .margin({ top: 14, bottom: 8 })
 
+      // 读数条：范围 / 用时 / 目的地（等宽数字 + 发丝竖线）
+      Row() {
+        this.readoutCell(this.scopeRangeText(), 'km', '范围')
+        Divider()
+          .vertical(true)
+          .height(20)
+          .strokeWidth(1)
+          .color(WAColor.line)
+        this.readoutCell('4', '', '方向')
+        Divider()
+          .vertical(true)
+          .height(20)
+          .strokeWidth(1)
+          .color(WAColor.line)
+        this.readoutCell('?', '', '目的地')
+      }
+      .width('100%')
+      .margin({ top: 4 })
+
       Row({ space: 4 }) {
         Blank()
-        Text(this.scopeCaption())
+        Text('目的地抽到才知道。走过去的路上，它不显示。')
           .fontSize(WAFont.micro)
           .fontColor(WAColor.ink3)
       }
       .width('100%')
-      .margin({ top: 8 })
+      .margin({ top: 10 })
     }
     .width('100%')
     .padding({ left: 18, right: 18, top: 15, bottom: 14 })
     .backgroundColor(WAColor.paper)
     .borderRadius(WASize.cardRadius)
-    .border({ width: 1, color: WAColor.inkSoft, radius: WASize.cardRadius })
-    .shadow({ radius: 12, color: WAColor.shadowSoft, offsetX: 0, offsetY: 2 })
+    .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
   }
 
 
@@ -454,7 +516,7 @@ export struct HomeView {
       .padding({ left: 16, right: 16, top: 14, bottom: 14 })
       .backgroundColor(WAColor.paper)
       .borderRadius(WASize.cardRadius)
-      .border({ width: 1, color: WAColor.lineSoft })
+      .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
       .alignItems(HorizontalAlign.Start)
     } else {
       Column({ space: 10 }) {
@@ -482,7 +544,7 @@ export struct HomeView {
                 .height(52)
                 .backgroundColor(WAColor.paper)
                 .borderRadius(WASize.cardRadiusSm)
-                .border({ width: 1, color: WAColor.lineSoft })
+                .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
 
                 Text(place.name)
                   .fontSize(WAFont.microSm)
@@ -504,7 +566,7 @@ export struct HomeView {
       .padding({ left: 16, right: 16, top: 14, bottom: 14 })
       .backgroundColor(WAColor.paper)
       .borderRadius(WASize.cardRadius)
-      .border({ width: 1, color: WAColor.lineSoft })
+      .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
       .alignItems(HorizontalAlign.Start)
     }
   }
@@ -553,7 +615,6 @@ export struct HomeView {
       .backgroundColor(WAColor.paper)
       .borderRadius(WASize.cardRadius)
       .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
-      .shadow({ radius: WASize.cardRadius, color: WAColor.shadowSoft, offsetX: 0, offsetY: 8 })
       .onClick(() => {
         this.onOpenCards();
       })
@@ -602,13 +663,14 @@ export struct HomeView {
           Text('埋下一个')
             .fontSize(WAFont.caption)
             .fontWeight(FontWeight.Medium)
-            .fontColor(WAColor.ink)
+            .fontColor(WAColor.amberDeep)
         }
-        .type(ButtonType.Capsule)
-        .height(36)
+        .type(ButtonType.Normal)
+        .height(44)
         .layoutWeight(1)
-        .backgroundColor(WAColor.amberSoftStrong)
-        .border({ width: 1, color: WAColor.amberBorder, radius: WASize.chipRadius })
+        .borderRadius(WASize.cardRadiusSm)
+        .backgroundColor(WAColor.amberSoft)
+        .border({ width: 1, color: WAColor.amberBorder, radius: WASize.cardRadiusSm })
         .onClick(() => {
           this.onOpenBury();
         })
@@ -619,15 +681,15 @@ export struct HomeView {
             : '去寻宝')
             .fontSize(WAFont.caption)
             .fontWeight(FontWeight.Medium)
-            .fontColor(WAColor.ink2)
+            .fontColor(WAColor.ink)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
-        .type(ButtonType.Capsule)
-        .height(36)
+        .type(ButtonType.Normal)
+        .height(44)
         .layoutWeight(1)
+        .borderRadius(WASize.cardRadiusSm)
         .backgroundColor(WAColor.paper2)
-        .border({ width: 1, color: WAColor.line, radius: WASize.chipRadius })
         .onClick(() => {
           this.goSeek();
         })
@@ -671,7 +733,6 @@ export struct HomeView {
     .backgroundColor(WAColor.paper)
     .borderRadius(WASize.cardRadius)
     .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
-    .shadow({ radius: 14, color: WAColor.shadowSoft, offsetX: 0, offsetY: 9 })
   }
 
   /** 我找到的别人的惊喜数量 */

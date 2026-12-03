@@ -204,7 +204,7 @@ export struct ProfileView {
     Row() {
       Text('我的')
         .fontSize(WAFont.hero)
-        .fontWeight(FontWeight.Bold)
+        .fontWeight(FontWeight.Medium)
         .fontColor(WAColor.ink)
 
       Blank()
@@ -217,7 +217,7 @@ export struct ProfileView {
             .fill(WAColor.ember)
           Text(String(this.snapshot.unreadReceiptCount))
             .fontSize(WAFont.micro)
-            .fontWeight(FontWeight.Bold)
+            .fontWeight(FontWeight.Medium)
             .fontColor(WAColor.iconOnBrand)
         }
         .padding({ left: 8, right: 8, top: 3, bottom: 3 })
@@ -320,7 +320,7 @@ export struct ProfileView {
       if (this.snapshot.unreadReceiptCount > 0) {
         Text('新')
           .fontSize(WAFont.micro)
-          .fontWeight(FontWeight.Bold)
+          .fontWeight(FontWeight.Medium)
           .fontColor(WAColor.iconOnBrand)
           .padding({ left: 6, right: 6, top: 1, bottom: 1 })
           .backgroundColor(WAColor.ember)
@@ -388,7 +388,6 @@ export struct ProfileView {
     .backgroundColor(WAColor.paper)
     .borderRadius(WASize.cardRadius)
     .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
-    .shadow({ radius: 16, color: WAColor.shadowSoft, offsetX: 0, offsetY: 10 })
   }
 
   /**
@@ -411,7 +410,7 @@ export struct ProfileView {
 
           Text(this.territoryRankSeal)
             .fontSize(this.winWidth >= WASize.wideBreakpoint ? 26 : 24)
-            .fontWeight(FontWeight.Bold)
+            .fontWeight(FontWeight.Medium)
             .fontColor(WAColor.iconOnBrand)
         }
 
@@ -533,7 +532,6 @@ export struct ProfileView {
     .backgroundColor(WAColor.paper)
     .borderRadius(WASize.cardRadius)
     .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
-    .shadow({ radius: 12, color: WAColor.shadowSoft, offsetX: 0, offsetY: 6 })
   }
 
   /** 疆域数据行里的一个指标（内联，不复用 WaStatsRow：那个自带白底卡片会双重描边） */
@@ -542,7 +540,7 @@ export struct ProfileView {
     Column({ space: 2 }) {
       Text(value)
         .fontSize(WAFont.titleSm)
-        .fontWeight(FontWeight.Bold)
+        .fontWeight(FontWeight.Medium)
         .fontColor(WAColor.ink)
         .maxLines(1)
       Text(label)

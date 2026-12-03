@@ -703,7 +703,7 @@ export struct CityMapView {
   /** 底图尚未加载完成或无 Key 时，绘制随视窗缩放/平移的墨卡托网格底图 */
   private drawBackdropGrid(ctx: CanvasRenderingContext2D, width: number, height: number): void {
     ctx.save();
-    ctx.fillStyle = '#F2EEE6';
+    ctx.fillStyle = '#F2F3F5';
     ctx.fillRect(0, 0, width, height);
     if (this.centerLat === 0 && this.centerLon === 0) {
       ctx.restore();
@@ -932,7 +932,7 @@ export struct CityMapView {
             .fill(this.territoryRankColor)
           Text(this.territorySeal)
             .fontSize(21)
-            .fontWeight(FontWeight.Bold)
+            .fontWeight(FontWeight.Medium)
             .fontColor(WAColor.iconOnBrand)
         }
 
@@ -1216,7 +1216,7 @@ export struct CityMapView {
           .fontSize(WAFont.micro)
           .fontColor(WAColor.ink2)
           .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-          .backgroundColor('#E6FBF8F2')
+          .backgroundColor('#E6F7F8F9')
           .borderRadius(WASize.chipRadius)
           .position({ x: 10, y: MAP_HEIGHT - 34 })
       }
@@ -1227,14 +1227,14 @@ export struct CityMapView {
           .fontSize(WAFont.micro)
           .fontColor(WAColor.ink3)
           .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-          .backgroundColor('#E6FBF8F2')
+          .backgroundColor('#E6F7F8F9')
           .borderRadius(WASize.chipRadius)
           .position({ x: 10, y: 10 })
       }
     }
     .width('100%')
     .height(MAP_HEIGHT)
-    .backgroundColor('#F2EEE6')
+    .backgroundColor('#F2F3F5')
     .borderRadius(WASize.cardRadius)
     .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
     .clip(true)
@@ -1249,7 +1249,7 @@ export struct CityMapView {
       .textAlign(TextAlign.Center)
       .width(36)
       .height(36)
-      .backgroundColor('#F2FBF8F2')
+      .backgroundColor('#F2F7F8F9')
       .borderRadius(18)
       .border({ width: 1, color: WAColor.line, radius: 18 })
       .onClick(() => {

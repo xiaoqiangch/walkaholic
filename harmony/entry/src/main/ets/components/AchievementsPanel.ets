@@ -50,7 +50,7 @@ export struct AchievementsPanel {
 
       Text('成就')
         .fontSize(WAFont.hero)
-        .fontWeight(FontWeight.Bold)
+        .fontWeight(FontWeight.Medium)
         .fontColor(WAColor.ink)
 
       Blank()
@@ -91,7 +91,7 @@ export struct AchievementsPanel {
           if (achievement.unlockedAt !== undefined) {
             Text('已获得')
               .fontSize(WAFont.microSm)
-              .fontWeight(FontWeight.Bold)
+              .fontWeight(FontWeight.Medium)
               .fontColor(WAColor.amberDeep)
               .padding({ left: 7, right: 7, top: 3, bottom: 3 })
               .backgroundColor(WAColor.amberSoftStrong)
@@ -110,7 +110,7 @@ export struct AchievementsPanel {
           Column() {
             WaProgressBar({
               progress: this.fraction(achievement),
-              barColor: achievement.unlockedAt !== undefined ? WAColor.amber : '#80A69C8C',
+              barColor: achievement.unlockedAt !== undefined ? WAColor.amber : '#80969CA5',
               trackColor: WAColor.line,
               barHeight: 5
             })
@@ -132,7 +132,7 @@ export struct AchievementsPanel {
     .borderRadius(WASize.cardRadius)
     .border({
       width: achievement.unlockedAt !== undefined ? 1.4 : 1,
-      color: achievement.unlockedAt !== undefined ? '#73E89B4C' : WAColor.line,
+      color: achievement.unlockedAt !== undefined ? '#733B4CE0' : WAColor.line,
       radius: 18
     })
     .shadow({

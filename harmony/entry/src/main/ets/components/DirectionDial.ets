@@ -105,7 +105,6 @@ export struct DirectionDial {
     .borderRadius(this.dirButtonSize() / 2)
     .backgroundColor(WAColor.paper)
     .border({ width: 1, color: WAColor.amberBorder })
-    .shadow({ radius: 6, color: WAColor.shadowSoft, offsetX: 0, offsetY: 1 })
     // 反向旋转抵消父级旋转：按钮「位置」跟着罗盘转到真实方位，但文字始终正着
     .rotate({ angle: this.counterAngle() })
     .scale({ x: this.pressedBearing === dir.bearing ? 0.91 : 1, y: this.pressedBearing === dir.bearing ? 0.91 : 1 })
@@ -219,7 +218,6 @@ export struct DirectionDial {
         .fill(WAColor.paperHalf)
         .stroke(WAColor.lineSoft)
         .strokeWidth(1)
-        .shadow({ radius: 8, color: WAColor.shadowSoft, offsetX: 0, offsetY: 2 })
 
       // ③ 四个方向键（@Builder 不能直接挂 .position，包一层 Stack 再定位）
       ForEach(DIRECTIONS, (dir: DialDirection) => {

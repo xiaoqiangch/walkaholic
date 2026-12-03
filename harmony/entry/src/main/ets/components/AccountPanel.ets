@@ -344,7 +344,7 @@ export struct WaAccountPanel {
 
       Text('账号')
         .fontSize(WAFont.hero)
-        .fontWeight(FontWeight.Bold)
+        .fontWeight(FontWeight.Medium)
         .fontColor(WAColor.ink)
 
       Blank()

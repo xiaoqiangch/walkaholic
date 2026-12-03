@@ -31,33 +31,33 @@ import { Area, Rarity } from '../core/types';
 // ============================================================
 
 export class WAColor {
-  // 文本与图标（四级，官方透明度阶梯）
-  static readonly ink: string = '#182431';
-  static readonly ink2: string = '#66182431';
-  static readonly ink3: string = '#40182431';
-  static readonly ink4: string = '#33182431';
+  // 文本与图标（v5「静测绘」三级文字）
+  static readonly ink: string = '#14161A';
+  static readonly ink2: string = '#5C626B';
+  static readonly ink3: string = '#969CA5';
+  static readonly ink4: string = '#C2C6CC';
 
-  // 背景与容器
-  static readonly cream: string = '#F1F3F5';   // 页面底色（雪域灰）
+  // 背景与容器（三档中性面材）
+  static readonly cream: string = '#F2F3F5';   // 页面底色（纸面）
   static readonly paper: string = '#FFFFFF';   // 卡片 / 弹层
-  static readonly paper2: string = '#F1F3F5';  // 次级填充（输入框 / 选中态底）
-  static readonly line: string = '#33182431';  // 分割线（官方 divider 20%）
-  static readonly lineSoft: string = '#1A182431';
+  static readonly paper2: string = '#EBEDF0';  // 凹槽 / 图标底 / 未选中 chip
+  static readonly line: string = '#E4E6EA';    // 发丝描边 / 分割线
+  static readonly lineSoft: string = '#EFF1F3';
 
-  // 品牌色（宇宙蓝）
-  static readonly amber: string = '#0A59F7';
-  static readonly amberDeep: string = '#0A59F7';
-  static readonly amberSoft: string = '#1A0A59F7';      // 10% 品牌色（选中底 / 标签底）
-  static readonly amberSoftStrong: string = '#290A59F7'; // 16%
-  static readonly amberBorder: string = '#330A59F7';
-  static readonly tealSoft: string = '#1A64BB5C';
+  // 强调色（靛蓝，一屏最多三处）
+  static readonly amber: string = '#3B4CE0';
+  static readonly amberDeep: string = '#2F3DB8';
+  static readonly amberSoft: string = '#EDEFFF';       // 选中底 / 强调 chip 底
+  static readonly amberSoftStrong: string = '#E3E7FF';
+  static readonly amberBorder: string = '#5C3B4CE0';
+  static readonly tealSoft: string = '#1A0F8F7A';
 
-  // 语义色（官方）
-  static readonly ember: string = '#FA2A2D';   // danger
-  static readonly teal: string = '#64BB5C';    // confirm
-  static readonly plum: string = '#0A59F7';    // 强调（统一收进品牌蓝，避免杂色）
-  static readonly gold: string = '#E84026';    // warning
-  static readonly common: string = '#99182431';
+  // 语义色
+  static readonly ember: string = '#D64545';   // danger
+  static readonly teal: string = '#0F8F7A';    // confirm
+  static readonly plum: string = '#6C5CE0';    // epic
+  static readonly gold: string = '#C08A2E';    // rare / 连续天数
+  static readonly common: string = '#969CA5';
 
   // 深色舞台（揭晓页全屏）
   static readonly stage: string = '#0D0D0D';
@@ -68,28 +68,28 @@ export class WAColor {
   static readonly creamOnStageDim: string = '#66FFFFFF';
 
   // 兼容旧引用：牛皮纸系列统一收敛为中性容器色
-  static readonly kraftTop: string = '#F1F3F5';
+  static readonly kraftTop: string = '#F2F3F5';
   static readonly kraftMid: string = '#FFFFFF';
-  static readonly kraftBottom: string = '#E5E8EB';
-  static readonly kraftLid: string = '#E5E8EB';
-  static readonly kraftBody: string = '#F1F3F5';
-  static readonly kraftLine: string = '#33182431';
-  static readonly kraftAmberLight: string = '#4D0A59F7';
+  static readonly kraftBottom: string = '#EBEDF0';
+  static readonly kraftLid: string = '#FFFFFF';
+  static readonly kraftBody: string = '#FFFFFF';
+  static readonly kraftLine: string = '#E4E6EA';
+  static readonly kraftAmberLight: string = '#333B4CE0';
 
   // 阴影：官方风格极轻，用低透明度中性色
-  static readonly shadow: string = '#14000000';
-  static readonly shadowSoft: string = '#0A000000';
-  static readonly shadowLift: string = '#1F000000';
+  static readonly shadow: string = '#0F14161A';
+  static readonly shadowSoft: string = '#0814161A';
+  static readonly shadowLift: string = '#1A14161A';
   static readonly scrim: string = '#66000000';
 
   // 半透明容器（浮层）
   static readonly paperTranslucent: string = '#FFFFFFFF';
   static readonly paperHalf: string = '#FFFFFFFF';
   static readonly creamTranslucent: string = '#F1F3F5';
-  static readonly inkSoft: string = '#1A182431';
+  static readonly inkSoft: string = '#1A14161A';
 
   // 图标默认色（单色符号统一取这个）
-  static readonly icon: string = '#182431';
+  static readonly icon: string = '#14161A';
   static readonly iconOnBrand: string = '#FFFFFF';
 }
 
@@ -98,14 +98,16 @@ export class WAColor {
 // ============================================================
 
 export class WASize {
-  static readonly pagePadding: number = 16;    // 官方页面边距 16vp
-  static readonly cardRadius: number = 16;     // 官方卡片圆角
-  static readonly panelRadius: number = 24;    // 官方弹层 / 半模态圆角
-  static readonly cardRadiusSm: number = 12;
-  static readonly cardRadiusXs: number = 8;
+  static readonly pagePadding: number = 16;    // 页面边距 16vp
+  static readonly cardRadius: number = 20;     // 卡片圆角
+  static readonly panelRadius: number = 28;    // 弹层 / 半模态圆角
+  static readonly cardRadiusSm: number = 14;   // 控件 / 输入 / 列表行内块
+  static readonly cardRadiusXs: number = 12;   // 图标底 / 缩略图
   static readonly chipRadius: number = 999;    // 胶囊
+  static readonly primaryHeight: number = 48;  // 主按钮高度
+  static readonly borderWidth: number = 1;     // 发丝描边
 
-  // 控件高度（官方标准）
+  // 控件高度
   static readonly buttonHeight: number = 40;
   static readonly buttonHeightLg: number = 48;
   static readonly iconSize: number = 24;       // 官方图标标准尺寸 24vp
@@ -123,6 +125,7 @@ export class WASize {
 // ============================================================
 
 export class WAFont {
+  static readonly pageTitle: number = 30;   // 页面主标题（「今天，想去哪儿？」）
   static readonly display: number = 36;
   static readonly digits: number = 40;
   static readonly hero: number = 24;
@@ -171,11 +174,11 @@ export function rarityColor(rarity: Rarity): string {
     case Rarity.Common:
       return WAColor.common;
     case Rarity.Rare:
-      return '#0A59F7';
+      return '#C08A2E';
     case Rarity.Epic:
-      return '#6A5AE0';
+      return '#6C5CE0';
     case Rarity.Hidden:
-      return '#E84026';
+      return '#D64545';
     default:
       return WAColor.common;
   }
@@ -184,30 +187,30 @@ export function rarityColor(rarity: Rarity): string {
 export function raritySoft(rarity: Rarity): string {
   switch (rarity) {
     case Rarity.Common:
-      return '#0D182431';
+      return '#0D969CA5';
     case Rarity.Rare:
-      return '#1A0A59F7';
+      return '#1AC08A2E';
     case Rarity.Epic:
-      return '#1A6A5AE0';
+      return '#1A6C5CE0';
     case Rarity.Hidden:
-      return '#1AE84026';
+      return '#1AD64545';
     default:
-      return '#0D182431';
+      return '#0D969CA5';
   }
 }
 
 export function rarityBorder(rarity: Rarity): string {
   switch (rarity) {
     case Rarity.Common:
-      return '#33182431';
+      return '#33E4E6EA';
     case Rarity.Rare:
-      return '#330A59F7';
+      return '#33C08A2E';
     case Rarity.Epic:
-      return '#336A5AE0';
+      return '#336C5CE0';
     case Rarity.Hidden:
-      return '#33E84026';
+      return '#33D64545';
     default:
-      return '#33182431';
+      return '#33E4E6EA';
   }
 }
 

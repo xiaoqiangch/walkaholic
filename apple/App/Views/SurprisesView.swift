@@ -32,20 +32,13 @@ struct SurpriseHubCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("惊喜社区")
-                    .font(.headline)
-                Spacer(minLength: 8)
-                Text("我埋了 \(buriedCount) · 找到 \(foundCount)")
-                    .font(.footnote)
-                    .foregroundStyle(WATheme.ink2)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
+            WASectionHeader(
+                title: "惊喜社区",
+                trailingTitle: "我埋了 \(buriedCount) · 找到 \(foundCount)"
+            )
 
             Text("留一张照片给陌生人，或者去找到别人的。")
-                .font(.subheadline)
+                .font(.system(size: 13))
                 .foregroundStyle(WATheme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -70,7 +63,7 @@ struct SurpriseHubCard: View {
                 HStack(spacing: 2) {
                     Text("我的惊喜")
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                        .font(.system(size: 11, weight: .semibold))
                     if store.unreadReceiptCount > 0 {
                         Circle()
                             .fill(WATheme.ember)
@@ -79,8 +72,8 @@ struct SurpriseHubCard: View {
                             .accessibilityHidden(true)
                     }
                 }
-                .font(.subheadline)
-                .foregroundStyle(WATheme.amber)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(WATheme.amberDeep)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(store.unreadReceiptCount > 0
@@ -89,15 +82,19 @@ struct SurpriseHubCard: View {
 
             if let receipt = store.latestUnreadReceipt {
                 Text("\(receipt.finderName) 找到了你埋在\(receipt.areaLabel.isEmpty ? "那儿的" : "「\(receipt.areaLabel)」的")照片")
-                    .font(.footnote)
+                    .font(.system(size: 12))
                     .foregroundStyle(WATheme.ember)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(16)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(WATheme.paper)
         .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
+                .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+        }
         .fullScreenCover(item: $destination) { destination in
             switch destination {
             case .bury:
@@ -132,16 +129,25 @@ struct SurpriseHubCard: View {
 
     private func hubButton(title: String, systemName: String, emphasized: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: systemName)
-                .font(.subheadline.weight(.medium))
-                .lineLimit(1)
-                .minimumScaleFactor(0.82)
-                .frame(maxWidth: .infinity)
+            HStack(spacing: 5) {
+                Image(systemName: systemName)
+                    .font(.system(size: 13, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 44)
+            .foregroundStyle(emphasized ? WATheme.amberDeep : WATheme.ink)
+            .background(emphasized ? WATheme.amberSoft : WATheme.sunken)
+            .clipShape(RoundedRectangle(cornerRadius: WATheme.controlRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: WATheme.controlRadius, style: .continuous)
+                    .strokeBorder(emphasized ? WATheme.amber.opacity(0.28) : Color.clear, lineWidth: 1)
+            }
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
-        .tint(emphasized ? WATheme.amber : Color(.tertiarySystemFill))
-        .foregroundStyle(emphasized ? Color.white : WATheme.amber)
+        .buttonStyle(.plain)
         .accessibilityLabel(title)
     }
 

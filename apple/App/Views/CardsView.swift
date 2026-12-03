@@ -81,7 +81,7 @@ struct CardsView: View {
             .padding(.horizontal, WATheme.pagePadding)
             .padding(.bottom, 24)
         }
-        .background(WATheme.cream)
+        .background(WAPaperBackground())
         .refreshable {
             await AdminPOIService.shared.prepare()
             await loadNearbyCandidates()
@@ -338,16 +338,12 @@ struct CardsView: View {
         let poiCount = list.filter { $0.place.type == .poi }.count
         let surpriseCount = list.filter { $0.place.type == .userSurprise }.count
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text("附近点位")
-                    .font(.headline)
-                Spacer(minLength: 0)
-                Text(list.isEmpty
-                     ? (isLoadingNearby ? "正在查找" : "暂时没有")
-                     : "地图兴趣点 \(poiCount) · 用户惊喜 \(surpriseCount)")
-                    .font(.footnote)
-                    .foregroundStyle(WATheme.ink2)
-            }
+            WASectionHeader(
+                title: "附近点位",
+                trailingTitle: list.isEmpty
+                    ? (isLoadingNearby ? "正在查找" : "暂时没有")
+                    : "地图兴趣点 \(poiCount) · 用户惊喜 \(surpriseCount)"
+            )
 
             if list.isEmpty {
                 Button {
@@ -364,6 +360,10 @@ struct CardsView: View {
                     .frame(height: 44)
                     .background(WATheme.paper)
                     .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
+                            .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+                    }
                 }
                 .buttonStyle(WAPressEffectStyle())
             } else {
@@ -391,6 +391,10 @@ struct CardsView: View {
                 .padding(.horizontal, 14)
                 .background(WATheme.paper)
                 .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
+                        .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+                }
             }
 
             if isLoadingNearby && nearbyCandidates.isEmpty {
@@ -587,12 +591,17 @@ struct CardsView: View {
     // MARK: 筛选 chips
 
     private var filterRow: some View {
-        Picker("筛选", selection: $filter) {
-            ForEach(CardFilter.allCases) { item in
-                Text(item.rawValue).tag(item)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(CardFilter.allCases) { item in
+                    WAPill(title: item.rawValue, selected: filter == item) {
+                        filter = item
+                    }
+                }
             }
+            .padding(.horizontal, 1)
         }
-        .pickerStyle(.segmented)
+        .scrollClipDisabled()
     }
 
     // MARK: 卡片网格
@@ -674,11 +683,15 @@ struct CardsView: View {
         if collected {
             VStack(alignment: .leading, spacing: 0) {
                 Text(place.emoji)
-                    .font(.title2)
-                    .padding(.bottom, 8)
+                    .font(.system(size: 22))
+                    .frame(width: 44, height: 44)
+                    .background(WATheme.sunken)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                Spacer(minLength: 8)
 
                 Text(place.name)
-                    .font(.footnote.weight(.medium))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(WATheme.ink)
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
@@ -690,46 +703,49 @@ struct CardsView: View {
                 HStack(alignment: .center, spacing: 0) {
                     if let card {
                         Text(WAFormat.compactDate(card.collectedAt))
-                            .font(.caption2)
-                            .monospacedDigit()
-                            .foregroundStyle(WATheme.ink2)
+                            .font(.system(size: 11, weight: .medium).monospacedDigit())
+                            .foregroundStyle(WATheme.ink3)
                     }
                     Spacer(minLength: 0)
-                    WARarityDot(rarity: place.rarity)
+                    WARarityDot(rarity: place.rarity, size: 6)
                 }
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .aspectRatio(0.8, contentMode: .fit)
+            .aspectRatio(0.88, contentMode: .fit)
             .background(WATheme.paper)
             .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
+                    .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+            }
         } else {
             // 未探索：问号卡。名字是答案，不能显示；
             // 给「距离 + 一句概括」，点一下直接出发。
             VStack(alignment: .leading, spacing: 0) {
                 // 盲盒：虚线盒子里一个问号
                 ZStack {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(WATheme.amber.opacity(0.55),
-                                      style: StrokeStyle(lineWidth: 1.4, dash: [4, 3]))
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(WATheme.amber.opacity(0.45),
+                                      style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
                         .frame(width: 40, height: 40)
                     Text("?")
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .font(.system(size: 20, weight: .semibold, design: .rounded))
                         .foregroundStyle(WATheme.amber)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, 8)
+
+                Spacer(minLength: 8)
 
                 Text(distanceCopy(place))
-                    .font(.footnote.weight(.semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(WATheme.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
 
                 Text(unexploredSummary(place))
-                    .font(.caption2)
+                    .font(.system(size: 11))
                     .foregroundStyle(WATheme.ink2)
-                    .lineLimit(3)
+                    .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 3)
@@ -738,21 +754,21 @@ struct CardsView: View {
 
                 HStack(spacing: 3) {
                     Image(systemName: "figure.walk")
-                        .font(.caption2)
+                        .font(.system(size: 10))
                     Text("走过去")
-                        .font(.caption2.weight(.medium))
+                        .font(.system(size: 11, weight: .medium))
                 }
-                .foregroundStyle(WATheme.amber)
+                .foregroundStyle(WATheme.amberDeep)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .aspectRatio(0.8, contentMode: .fit)
+            .aspectRatio(0.88, contentMode: .fit)
             .background(WATheme.amberSoft)
             .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
-            .overlay(
+            .overlay {
                 RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
-                    .strokeBorder(WATheme.amber.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-            )
+                    .strokeBorder(WATheme.amber.opacity(0.22), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            }
         }
     }
 

@@ -80,7 +80,7 @@ enum WAKraft {
     static let mid = WATheme.paper
     static let deep = WATheme.paper2
 
-    static let boxBody = WATheme.paper2
+    static let boxBody = WATheme.paper
     static let boxLid = WATheme.paper
 
     /// 原生界面不用渐变面材，统一用系统填充色

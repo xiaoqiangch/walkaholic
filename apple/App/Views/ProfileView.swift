@@ -117,7 +117,9 @@ struct ProfileView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .background(WATheme.cream)
+        .listSectionSpacing(14)
+        .scrollContentBackground(.hidden)
+        .background(WAPaperBackground())
         .navigationTitle("我的")
         .waToast($toast)
         .confirmationDialog("清除演示数据？", isPresented: $showClearConfirm, titleVisibility: .visible) {
@@ -165,21 +167,22 @@ struct ProfileView: View {
     // 上一版用主色渐变铺满整张卡，导致它抢走整屏注意力，且和首页盲盒卡看不出主次。
 
     private var levelCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 Text(store.profile.displayName.prefix(1))
-                    .font(.title3.weight(.medium))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(WATheme.ink2)
                     .frame(width: 48, height: 48)
-                    .background(Color(.secondarySystemFill))
+                    .background(WATheme.sunken)
                     .clipShape(Circle())
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(store.profile.displayName)
-                        .font(.headline)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(WATheme.ink)
                     Text("散步 Lv.\(store.profile.level) · \(store.profile.levelName)")
-                        .font(.subheadline)
-                        .foregroundStyle(WATheme.ink2)
+                        .font(.system(size: 12))
+                        .foregroundStyle(WATheme.ink3)
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -187,9 +190,18 @@ struct ProfileView: View {
                 Spacer(minLength: 0)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                ProgressView(value: store.profile.levelProgress)
-                    .tint(WATheme.amber)
+            VStack(alignment: .leading, spacing: 6) {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(WATheme.sunken)
+                        Capsule()
+                            .fill(WATheme.amber)
+                            .frame(width: max(4, geo.size.width * store.profile.levelProgress))
+                    }
+                }
+                .frame(height: 4)
+
                 HStack {
                     Text("\(store.profile.xp - store.profile.levelFloorXP) / 800")
                         .monospacedDigit()
@@ -197,38 +209,52 @@ struct ProfileView: View {
                     Text("还差 \(max(0, 800 - (store.profile.xp - store.profile.levelFloorXP))) 升下一级")
                         .monospacedDigit()
                 }
-                .font(.caption)
-                .foregroundStyle(WATheme.ink2)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(WATheme.ink3)
             }
+            .accessibilityElement(children: .combine)
+
+            WATickRule(ticks: false)
 
             HStack(spacing: 0) {
                 levelStat(value: WAFormat.decimal1(store.profile.totalKm), unit: "km", title: "累计里程")
-                Divider().frame(height: 28)
+                statDivider
                 levelStat(value: "\(store.profile.boxesOpened)", unit: nil, title: "开盒")
-                Divider().frame(height: 28)
+                statDivider
                 levelStat(value: "\(store.profile.streakDays)", unit: nil, title: "连续天数")
             }
         }
-        .padding(16)
+        .padding(18)
         .background(WATheme.paper)
         .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
+                .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+        }
+    }
+
+    private var statDivider: some View {
+        Rectangle()
+            .fill(WATheme.line)
+            .frame(width: 1, height: 26)
     }
 
     private func levelStat(value: String, unit: String?, title: String) -> some View {
         VStack(spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value)
-                    .font(.headline)
-                    .monospacedDigit()
+                    .font(.system(size: 18, weight: .medium).monospacedDigit())
+                    .foregroundStyle(WATheme.ink)
                 if let unit {
                     Text(unit)
-                        .font(.caption)
-                        .foregroundStyle(WATheme.ink2)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(WATheme.ink3)
                 }
             }
             Text(title)
-                .font(.caption)
-                .foregroundStyle(WATheme.ink2)
+                .font(.system(size: 11, weight: .medium))
+                .tracking(0.2)
+                .foregroundStyle(WATheme.ink3)
         }
         .frame(maxWidth: .infinity)
     }
@@ -247,13 +273,13 @@ struct ProfileView: View {
                         .foregroundStyle(WATheme.ink3)
                 }
             }
-            .frame(width: 48, height: 48)
-            .background(Color(.secondarySystemFill))
+            .frame(width: 46, height: 46)
+            .background(WATheme.sunken)
             .clipShape(Circle())
             .opacity(achievement.isUnlocked ? 1 : 0.45)
 
             Text(achievement.name)
-                .font(.caption2)
+                .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(achievement.isUnlocked ? WATheme.ink : WATheme.ink2)
                 .lineLimit(1)
                 .frame(width: 62)

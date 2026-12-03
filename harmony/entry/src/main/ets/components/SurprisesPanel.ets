@@ -118,7 +118,7 @@ export struct SurprisesPanel {
         WaMicroLabel({ text: '我的' })
         Text('惊喜')
           .fontSize(WAFont.hero)
-          .fontWeight(FontWeight.Bold)
+          .fontWeight(FontWeight.Medium)
           .fontColor(WAColor.ink)
       }
       .alignItems(HorizontalAlign.Start)
@@ -173,7 +173,7 @@ export struct SurprisesPanel {
     .padding(14)
     .backgroundColor('#14FA2A2D')
     .borderRadius(WASize.cardRadius)
-    .border({ width: 1, color: '#33FA2A2D', radius: WASize.cardRadius })
+    .border({ width: 1, color: '#33D64545', radius: WASize.cardRadius })
   }
 
   @Builder
@@ -195,7 +195,7 @@ export struct SurprisesPanel {
         if (owner && this.hasUnread(surprise)) {
           Text('新')
             .fontSize(WAFont.micro)
-            .fontWeight(FontWeight.Bold)
+            .fontWeight(FontWeight.Medium)
             .fontColor(WAColor.iconOnBrand)
             .padding({ left: 5, right: 5, top: 1, bottom: 1 })
             .backgroundColor(WAColor.ember)
@@ -242,7 +242,7 @@ export struct SurprisesPanel {
     Row({ space: 6 }) {
       Text(title)
         .fontSize(WAFont.caption)
-        .fontWeight(FontWeight.Bold)
+        .fontWeight(FontWeight.Medium)
         .fontColor(WAColor.ink)
       Text(trailing)
         .fontSize(WAFont.microSm)

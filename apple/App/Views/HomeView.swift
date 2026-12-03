@@ -36,6 +36,7 @@ struct HomeView: View {
             Group {
                 if isWideLayout {
                     VStack(alignment: .leading, spacing: 0) {
+                        headerRow
                         hero
                         HStack(alignment: .top, spacing: 20) {
                             VStack(alignment: .leading, spacing: 0) {
@@ -43,7 +44,7 @@ struct HomeView: View {
                                 lastSurpriseSection.padding(.top, 16)
                             }
                             VStack(alignment: .leading, spacing: 0) {
-                                statsRow
+                                statsRow.padding(.top, 4)
                                 friendsRow.padding(.top, 24)
                                 SurpriseHubCard(store: store).padding(.top, 24)
                             }
@@ -51,6 +52,7 @@ struct HomeView: View {
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
+                        headerRow
                         hero
                         blindBoxCard
                         statsRow.padding(.top, 24)
@@ -62,26 +64,13 @@ struct HomeView: View {
                 }
             }
             .padding(.horizontal, WATheme.pagePadding)
+            .padding(.top, 6)
             .padding(.bottom, 28)
             .frame(maxWidth: isWideLayout ? WATheme.contentMaxWidth : .infinity, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .background(WATheme.cream)
-        .navigationTitle("今天")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: 4) {
-                    Image(systemName: "flame.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-                    Text("\(store.profile.streakDays) 天")
-                        .font(.subheadline)
-                        .monospacedDigit()
-                        .foregroundStyle(WATheme.ink2)
-                }
-                .accessibilityLabel("连续 \(store.profile.streakDays) 天")
-            }
-        }
+        .background(WAPaperBackground())
+        .toolbar(.hidden, for: .navigationBar)
         .waTypeBounds()
         .onAppear {
             let env = ProcessInfo.processInfo.environment
@@ -98,45 +87,86 @@ struct HomeView: View {
 
     private var isWideLayout: Bool { horizontalSizeClass == .regular }
 
-    // MARK: 顶部说明
+    // MARK: 顶栏（问候 + 连续天数）
     //
-    // 标题交给系统大标题（「今天」），这里只放一句话说明产品规则。
+    // v5 把「今天」交给页面里的大标题，导航栏让位给内容：
+    // 用户第一眼看到的是「今天，想去哪儿？」而不是一条系统栏。
+
+    private var headerRow: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(WAFormat.greeting(name: store.profile.displayName))
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(WATheme.ink)
+                .lineLimit(1)
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(WATheme.gold)
+                    .frame(width: 6, height: 6)
+                Text("\(store.profile.streakDays) 天")
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .foregroundStyle(WATheme.ink2)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(WATheme.paper)
+            .clipShape(Capsule())
+            .overlay {
+                Capsule().strokeBorder(WATheme.line, lineWidth: 1)
+            }
+            .accessibilityLabel("连续 \(store.profile.streakDays) 天")
+        }
+    }
+
+    // MARK: 主标题
 
     private var hero: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("今天，想去哪儿？")
+                .font(.system(size: 30, weight: .semibold))
+                .tracking(-0.4)
+                .foregroundStyle(WATheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text("不用选。让城市替你选。")
+                .font(.system(size: 15))
+                .foregroundStyle(WATheme.ink2)
+
             HStack(spacing: 5) {
                 Image(systemName: DayMoment.now.symbol)
-                    .font(.caption)
+                    .font(.system(size: 11, weight: .medium))
                 Text(DayMoment.now.boxTitle)
-                    .font(.footnote.weight(.medium))
-                    .monospacedDigit()
+                    .font(.system(size: 12, weight: .medium))
+                Text("·")
+                    .font(.system(size: 12))
+                    .foregroundStyle(WATheme.ink3)
+                Text(DayMoment.now.line)
+                    .font(.system(size: 12))
+                    .foregroundStyle(WATheme.ink3)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
-            .foregroundStyle(WATheme.amber)
-
-            Text(DayMoment.now.line)
-                .font(.subheadline)
-                .foregroundStyle(WATheme.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text("目的地抽到才知道。走过去的路上，它不显示。")
-                .font(.caption)
-                .foregroundStyle(WATheme.ink3)
-                .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(WATheme.amberDeep)
+            .padding(.top, 6)
         }
-        .padding(.bottom, 16)
+        .padding(.top, 18)
+        .padding(.bottom, 14)
     }
 
     // MARK: 盲盒主卡
     //
-    // 整屏唯一的彩色是卡里的主按钮。卡片本身是白面 + 发丝描边，
-    // 富细节交给盒线稿（这是产品自己的物体，不是装饰）。
+    // 整屏唯一的主操作在卡里，其余全部中性。
+    // 富细节集中在盒线稿与底部读数条两处，不做第三处竞争。
 
     private var blindBoxCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
-                Text("今日盲盒")
-                    .font(.headline)
-                    .foregroundStyle(WATheme.ink)
+                Text("今日盲盒 · \(store.selectedScope == .walk ? "\(store.selectedDuration.rawValue) 分钟" : "远程漫游")")
+                    .font(.system(size: 11, weight: .medium))
+                    .tracking(0.2)
+                    .foregroundStyle(WATheme.ink3)
                 Spacer(minLength: 8)
                 if store.hasActiveQuest {
                     resumeChip
@@ -145,34 +175,56 @@ struct HomeView: View {
 
             HStack {
                 Spacer(minLength: 0)
-                WABoxIllustration(width: 116)
+                WABoxIllustration(width: 112)
                 Spacer(minLength: 0)
             }
-            .padding(.top, 10)
-            .padding(.bottom, 18)
+            .padding(.top, 14)
+            .padding(.bottom, 16)
+
+            WAReadoutRow(items: readoutItems)
+                .padding(.bottom, 16)
 
             WAPrimaryButton(title: "开一个盲盒", action: onOpenSetup)
 
             HStack(spacing: 4) {
                 Image(systemName: store.selectedScope.symbol)
-                    .font(.caption)
-                Text(scopeCaption)
-                    .monospacedDigit()
+                    .font(.system(size: 11, weight: .medium))
+                Text("目的地抽到才知道。走过去的路上，它不显示。")
             }
-            .font(.caption)
-            .foregroundStyle(WATheme.ink2)
+            .font(.system(size: 12))
+            .foregroundStyle(WATheme.ink3)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.top, 12)
         }
-        .padding(16)
+        .padding(18)
         .background(WATheme.paper)
         .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
+                .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+        }
+    }
+
+    /// 卡内读数：范围 / 方向 / 目的地（远程漫游时只给环带与目的地）
+    ///
+    /// 「用时」不放进读数条 —— 卡头已经写了「今日盲盒 · 30 分钟」，
+    /// 这里放「4 个方向」，对应罗盘的四向探索，信息不重复。
+    private var readoutItems: [(String, String?, String)] {
+        if store.selectedScope == .roam {
+            return [("10–45", "km", "环带"), ("?", nil, "目的地")]
+        }
+        return [
+            (WAFormat.distanceKilometers(store.selectedDuration.radiusMeters).replacingOccurrences(of: " km", with: ""),
+             "km", "范围"),
+            ("4", nil, "方向"),
+            ("?", nil, "目的地")
+        ]
     }
 
     private var scopeCaption: String {
         switch store.selectedScope {
         case .walk:
-            return "\(store.selectedDuration.rawValue) 分钟 · \(WAFormat.distanceKilometers(store.selectedDuration.radiusMeters)) 内"
+            return "预计 \(store.selectedDuration.rawValue) 分钟 · \(WAFormat.distanceKilometers(store.selectedDuration.radiusMeters)) 内"
         case .roam:
             return "5–15 公里 · 先开车再走"
         }
@@ -186,10 +238,10 @@ struct HomeView: View {
                 Text("\(store.session?.remainingMeters ?? 0) m")
                     .monospacedDigit()
                 Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
+                    .font(.system(size: 10, weight: .semibold))
             }
-            .font(.footnote.weight(.medium))
-            .foregroundStyle(WATheme.amber)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(WATheme.amberDeep)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("继续这趟散步")
@@ -209,7 +261,7 @@ struct HomeView: View {
 
     private var friendsRow: some View {
         HStack(alignment: .center, spacing: 14) {
-            HStack(spacing: -6) {
+            HStack(spacing: -7) {
                 ForEach(friends) { friend in
                     friendAvatar(friend)
                 }
@@ -217,11 +269,11 @@ struct HomeView: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 Text("3 个朋友")
-                    .font(.subheadline.weight(.medium))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(WATheme.ink)
                 Text("今晚也在散步")
-                    .font(.footnote)
-                    .foregroundStyle(WATheme.ink2)
+                    .font(.system(size: 12))
+                    .foregroundStyle(WATheme.ink3)
             }
             .fixedSize(horizontal: false, vertical: true)
 
@@ -232,17 +284,18 @@ struct HomeView: View {
     private func friendAvatar(_ friend: Friend) -> some View {
         ZStack(alignment: .bottomTrailing) {
             Text(friend.initial)
-                .font(.footnote.weight(.medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(WATheme.ink2)
                 .frame(width: 34, height: 34)
-                .background(Color(.secondarySystemFill))
+                .background(WATheme.sunken)
                 .clipShape(Circle())
+                .overlay(Circle().strokeBorder(WATheme.canvas, lineWidth: 2))
 
             if friend.isOnline {
                 Circle()
-                    .fill(.green)
+                    .fill(WATheme.teal)
                     .frame(width: 8, height: 8)
-                    .overlay(Circle().stroke(WATheme.cream, lineWidth: 2))
+                    .overlay(Circle().stroke(WATheme.canvas, lineWidth: 2))
             }
         }
         .accessibilityLabel(friend.name)
@@ -256,55 +309,68 @@ struct HomeView: View {
             Button(action: onOpenCards) {
                 HStack(spacing: 12) {
                     Text(place.emoji)
-                        .font(.title3)
-                        .frame(width: 40, height: 40)
-                        .background(Color(.secondarySystemFill))
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .font(.system(size: 20))
+                        .frame(width: 44, height: 56)
+                        .background(WATheme.sunken)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("上一次的惊喜")
+                            .font(.system(size: 11, weight: .medium))
+                            .tracking(0.2)
+                            .foregroundStyle(WATheme.ink3)
                         Text(place.name)
-                            .font(.body)
+                            .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(WATheme.ink)
                             .lineLimit(1)
                         Text("上一次 · \(WAFormat.dayPhrase(since: card.collectedAt))")
-                            .font(.footnote)
-                            .foregroundStyle(WATheme.ink2)
+                            .font(.system(size: 12))
+                            .foregroundStyle(WATheme.ink3)
                     }
 
                     Spacer(minLength: 0)
 
                     Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(WATheme.ink3)
                 }
-                .padding(14)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
                 .background(WATheme.paper)
                 .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
+                        .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+                }
             }
             .buttonStyle(WAPressEffectStyle())
             .accessibilityLabel("去图鉴看上一次的惊喜")
         } else {
             HStack(spacing: 12) {
                 Image(systemName: "shippingbox")
-                    .font(.body)
-                    .foregroundStyle(WATheme.ink2)
-                    .frame(width: 40, height: 40)
-                    .background(Color(.secondarySystemFill))
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(WATheme.ink3)
+                    .frame(width: 44, height: 44)
+                    .background(WATheme.sunken)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("第一盒还没开")
-                        .font(.body)
+                        .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(WATheme.ink)
                     Text("城市已经准备好了")
-                        .font(.footnote)
-                        .foregroundStyle(WATheme.ink2)
+                        .font(.system(size: 12))
+                        .foregroundStyle(WATheme.ink3)
                 }
                 Spacer(minLength: 0)
             }
             .padding(14)
             .background(WATheme.paper)
             .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
+                    .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+            }
         }
     }
 

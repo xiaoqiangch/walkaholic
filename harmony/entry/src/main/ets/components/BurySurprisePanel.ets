@@ -239,7 +239,7 @@ export struct BurySurprisePanel {
         WaMicroLabel({ text: '埋惊喜' })
         Text(this.stage === 'done' ? '已埋下' : '埋下一张照片')
           .fontSize(WAFont.hero)
-          .fontWeight(FontWeight.Bold)
+          .fontWeight(FontWeight.Medium)
           .fontColor(WAColor.ink)
       }
       .alignItems(HorizontalAlign.Start)
@@ -638,7 +638,7 @@ export struct BurySurprisePanel {
 
             Text('已埋下。')
               .fontSize(26)
-              .fontWeight(FontWeight.Bold)
+              .fontWeight(FontWeight.Medium)
               .fontColor(WAColor.ink)
 
             Text(this.buriedArea + ' · 等一个人来找到。')

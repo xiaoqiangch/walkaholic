@@ -32,9 +32,9 @@ export struct WaMicroLabel {
 
   build() {
     Text(this.text)
-      .fontSize(WAFont.caption)
+      .fontSize(WAFont.micro)
       .fontColor(WAColor.ink3)
-      .fontWeight(FontWeight.Regular)
+      .fontWeight(FontWeight.Medium)
   }
 }
 
@@ -46,30 +46,51 @@ export struct WaSectionHead {
   };
 
   build() {
-    Row({ space: 4 }) {
-      Text(this.title)
-        .fontSize(WAFont.titleMd)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(WAColor.ink)
+    Column({ space: 8 }) {
+      Row({ space: 4 }) {
+        Text(this.title)
+          .fontSize(WAFont.titleSm)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(WAColor.ink)
 
-      Blank()
+        Blank()
 
-      if (this.trailing.length > 0) {
-        Row({ space: 2 }) {
-          Text(this.trailing)
-            .fontSize(WAFont.bodySm)
-            .fontColor(WAColor.ink2)
-          SymbolGlyph($r('sys.symbol.chevron_right'))
-            .fontSize(12)
-            .fontColor([WAColor.ink3])
-            .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+        if (this.trailing.length > 0) {
+          Row({ space: 2 }) {
+            Text(this.trailing)
+              .fontSize(WAFont.caption)
+              .fontColor(WAColor.ink3)
+            SymbolGlyph($r('sys.symbol.chevron_right'))
+              .fontSize(12)
+              .fontColor([WAColor.ink3])
+              .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+          }
+          .onClick(() => {
+            this.onTrailingTap();
+          })
         }
-        .onClick(() => {
-          this.onTrailingTap();
-        })
       }
+      .width('100%')
+
+      // 刻度分割线：一条发丝线，两端各一小段竖刻度
+      Stack({ alignContent: Alignment.Start }) {
+        Row()
+          .width('100%')
+          .height(1)
+          .backgroundColor(WAColor.line)
+
+        Row() {
+          Row().width(1).height(8).backgroundColor(WAColor.line)
+          Blank()
+          Row().width(1).height(8).backgroundColor(WAColor.line)
+        }
+        .width('100%')
+      }
+      .width('100%')
+      .height(8)
     }
     .width('100%')
+    .alignItems(HorizontalAlign.Start)
   }
 }
 
@@ -110,9 +131,10 @@ export struct WaPrimaryButton {
       .justifyContent(FlexAlign.Center)
       .width('100%')
     }
-    .type(ButtonType.Capsule)
-    .height(this.large ? WASize.buttonHeightLg : WASize.buttonHeight)
+    .type(ButtonType.Normal)
+    .height(this.large ? WASize.primaryHeight + 4 : WASize.primaryHeight)
     .width('100%')
+    .borderRadius(WASize.cardRadiusSm)
     .backgroundColor(WAColor.amber)
     .enabled(this.isActive)
     .opacity(this.isActive ? 1 : 0.4)
@@ -141,9 +163,10 @@ export struct WaQuietButton {
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
     }
-    .type(ButtonType.Capsule)
-    .height(WASize.buttonHeight)
+    .type(ButtonType.Normal)
+    .height(WASize.buttonHeightLg)
     .width('100%')
+    .borderRadius(WASize.cardRadiusSm)
     .backgroundColor(this.bordered ? WAColor.paper2 : Color.Transparent)
     .enabled(this.isActive)
     .opacity(this.isActive ? 1 : 0.4)
@@ -169,14 +192,19 @@ export struct WaPill {
   build() {
     Button() {
       Text(this.text)
-        .fontSize(WAFont.bodySm)
+        .fontSize(WAFont.caption)
         .fontWeight(this.selected ? FontWeight.Medium : FontWeight.Regular)
-        .fontColor(this.selected ? WAColor.amber : WAColor.ink2)
+        .fontColor(this.selected ? WAColor.amberDeep : WAColor.ink2)
     }
     .type(ButtonType.Capsule)
     .height(32)
     .padding({ left: 14, right: 14 })
     .backgroundColor(this.selected ? WAColor.amberSoft : WAColor.paper2)
+    .border({
+      width: 1,
+      color: this.selected ? WAColor.amberBorder : Color.Transparent,
+      radius: WASize.chipRadius
+    })
     .onClick(() => {
       this.onTap();
     })
@@ -232,13 +260,13 @@ export struct WaStatsRow {
 
         Column({ space: 2 }) {
           Text(item.value)
-            .fontSize(WAFont.title)
+            .fontSize(WAFont.hero)
             .fontWeight(FontWeight.Medium)
             .fontColor(WAColor.ink)
             .maxLines(1)
 
           Text(item.label)
-            .fontSize(WAFont.caption)
+            .fontSize(WAFont.micro)
             .fontColor(WAColor.ink3)
             .maxLines(1)
         }
@@ -247,9 +275,10 @@ export struct WaStatsRow {
       }, (item: StatItem) => item.label)
     }
     .width('100%')
-    .padding({ top: 16, bottom: 16 })
+    .padding({ top: 14, bottom: 14 })
     .backgroundColor(WAColor.paper)
     .borderRadius(WASize.cardRadius)
+    .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
   }
 }
 
@@ -303,8 +332,9 @@ export struct WaToastBar {
         .maxLines(2)
     }
     .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-    .backgroundColor('#F2FFFFFF')
+    .backgroundColor(WAColor.paper)
     .borderRadius(WASize.chipRadius)
+    .border({ width: 1, color: WAColor.line, radius: WASize.chipRadius })
     .shadow({ radius: 20, color: WAColor.shadow, offsetX: 0, offsetY: 4 })
   }
 }
@@ -357,6 +387,7 @@ export struct WaEmptyState {
     .padding({ top: 32, bottom: 32, left: 24, right: 24 })
     .backgroundColor(WAColor.paper)
     .borderRadius(WASize.cardRadius)
+    .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
   }
 }
 

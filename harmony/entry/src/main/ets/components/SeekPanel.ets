@@ -358,7 +358,7 @@ export struct WaSeekPanel {
           .width(24)
           .height(24)
           .fill(this.isUnlocked(index) ? WAColor.tealSoft : WAColor.paper2)
-          .stroke(this.isUnlocked(index) ? '#662E7D78' : WAColor.line)
+          .stroke(this.isUnlocked(index) ? '#660F8F7A' : WAColor.line)
           .strokeWidth(1)
 
         if (this.isUnlocked(index)) {
@@ -369,7 +369,7 @@ export struct WaSeekPanel {
         } else {
           Text(String(index + 1))
             .fontSize(WAFont.microSm)
-            .fontWeight(FontWeight.Bold)
+            .fontWeight(FontWeight.Medium)
             .fontColor(WAColor.ink3)
         }
       }
@@ -391,7 +391,7 @@ export struct WaSeekPanel {
     .width('100%')
     .alignItems(VerticalAlign.Top)
     .padding({ left: 13, right: 13, top: 11, bottom: 11 })
-    .backgroundColor(this.isUnlocked(index) ? WAColor.paper : '#8CFBF4E9')
+    .backgroundColor(this.isUnlocked(index) ? WAColor.paper : '#8CF2F3F5')
     .borderRadius(16)
     .border({
       width: 1,
@@ -485,9 +485,9 @@ export struct WaSeekPanel {
           .width('100%')
           .alignItems(HorizontalAlign.Start)
           .padding(10)
-          .backgroundColor('#1AFA2A2D')
+          .backgroundColor('#1AD64545')
           .borderRadius(WASize.cardRadiusSm)
-          .border({ width: 1, color: '#33FA2A2D', radius: WASize.cardRadiusSm })
+          .border({ width: 1, color: '#33D64545', radius: WASize.cardRadiusSm })
         }
 
         WaPrimaryButton({

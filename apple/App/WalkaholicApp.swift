@@ -194,11 +194,69 @@ struct WalkaholicApp: App {
 
 // MARK: - 底部 Tab
 
-enum AppTab: Hashable {
+enum AppTab: Hashable, CaseIterable {
     case home
     case cards
     case social
     case profile
+
+    var title: String {
+        switch self {
+        case .home: return "今日"
+        case .cards: return "图鉴"
+        case .social: return "圈子"
+        case .profile: return "我的"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .home: return "shippingbox"
+        case .cards: return "rectangle.stack"
+        case .social: return "person.2"
+        case .profile: return "person.crop.circle"
+        }
+    }
+}
+
+/// v5 自绘底栏：平底纸面 + 顶部发丝线 + 单一强调色选中态。
+/// 系统的 Liquid Glass 浮动底栏会在纸面内容上投一层灰玻璃，和「静测绘」的
+/// 平面图纸语气冲突；这里按 design-system 的规格自绘一条 52pt 平底栏，
+/// 与鸿蒙端的 Tabs 外观、高度、选中态保持一致（体验对齐）。
+struct WATabBar: View {
+    @Binding var selection: AppTab
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(AppTab.allCases, id: \.self) { tab in
+                Button {
+                    selection = tab
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: tab.symbol)
+                            .font(.system(size: 20, weight: selection == tab ? .semibold : .regular))
+                            .frame(height: 24)
+                        Text(tab.title)
+                            .font(.system(size: 10, weight: .medium))
+                    }
+                    .foregroundStyle(selection == tab ? WATheme.amber : WATheme.ink3)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tab.title)
+                .accessibilityAddTraits(selection == tab ? [.isSelected] : [])
+            }
+        }
+        .padding(.horizontal, 6)
+        .background(WATheme.paper.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(WATheme.line)
+                .frame(height: 1 / UIScreen.main.scale)
+        }
+    }
 }
 
 // MARK: - 根视图
@@ -295,6 +353,10 @@ struct RootView: View {
             NavigationStack { ProfileView(store: store) }
                 .tabItem { Label("我的", systemImage: "person.crop.circle") }
                 .tag(AppTab.profile)
+        }
+        .toolbar(.hidden, for: .tabBar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            WATabBar(selection: $selectedTab)
         }
     }
 

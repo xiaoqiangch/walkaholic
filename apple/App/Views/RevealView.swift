@@ -398,7 +398,7 @@ struct RevealView: View {
         .padding(.bottom, 18)
         .background(WATheme.paper)
         .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
-        .shadow(color: WATheme.ink.opacity(0.30), radius: 32, x: 0, y: 20)
+        .shadow(color: WATheme.ink.opacity(0.16), radius: 24, x: 0, y: 14)
         .rotationEffect(.degrees(-1.2))
         .scaleEffect(isCollecting ? 0.26 : 1)
         .opacity(isCollecting ? 0 : 1)
@@ -543,7 +543,7 @@ struct RevealView: View {
                     .frame(height: 46)
                     .background(WATheme.amber)
                     .clipShape(Capsule())
-                    .shadow(color: WATheme.amberDeep.opacity(0.28), radius: 12, x: 0, y: 6)
+                    .shadow(color: WATheme.ink.opacity(0.12), radius: 10, x: 0, y: 4)
             }
             .buttonStyle(WAPressEffectStyle())
             .disabled(isCollecting)
@@ -1038,12 +1038,12 @@ struct PhotoVerificationSheet: View {
 
                 VStack(alignment: .leading, spacing: 9) {
                     Text("照下面这样做：")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(WATheme.ink2)
                     ForEach(Array(issue.steps.enumerated()), id: \.offset) { index, step in
                         HStack(alignment: .top, spacing: 8) {
                             Text("\(index + 1)")
-                                .font(.caption2.weight(.bold))
+                                .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(WATheme.ember)
                                 .frame(width: 18, height: 18)
                                 .background(WATheme.ember.opacity(0.12))
@@ -1062,24 +1062,15 @@ struct PhotoVerificationSheet: View {
                     .foregroundStyle(WATheme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Button {
+                WAPrimaryButton(title: "重新拍一张 / 换一张", height: 48) {
                     dismiss()
                     onRetry()
-                } label: {
-                    Text("重新拍一张 / 换一张")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(WATheme.paper)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(WATheme.amberDeep)
-                        .clipShape(Capsule())
                 }
-                .buttonStyle(WAPressEffectStyle())
 
                 Button("先不收集") {
                     dismiss()
                 }
-                .font(.subheadline)
+                .font(.system(size: 13))
                 .foregroundStyle(WATheme.ink3)
                 .frame(maxWidth: .infinity)
 
