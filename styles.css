@@ -4278,17 +4278,6 @@ body[data-sheet="1"] .toast,
   border: 1px solid rgba(255, 255, 255, .6);
 }
 
-/* 正北标记：红色小三角，永远指向真实北方 */
-.dial__north {
-  position: absolute;
-  left: 50%;
-  top: 1px;
-  transform: translateX(-50%);
-  font-size: 9px;
-  line-height: 1;
-  color: #FF6B6B;
-}
-
 /* 罗盘刻度 */
 .dial__tick {
   position: absolute;
@@ -4348,18 +4337,12 @@ body[data-sheet="1"] .toast,
 }
 
 .dial__dir-label {
-  font-size: 13px;
-  font-weight: 650;
+  font-size: 16px;
+  font-weight: 700;
   color: var(--amber, #5B6CFF);
   line-height: 1;
 }
 
-.dial__dir-arrow {
-  font-size: 11px;
-  color: var(--amber, #5B6CFF);
-  opacity: .7;
-  line-height: 1;
-}
 
 /* 中心按钮 */
 .dial__center {
