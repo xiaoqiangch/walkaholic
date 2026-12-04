@@ -19,7 +19,7 @@
 import { common, Want } from '@kit.AbilityKit';
 import { getStore, getStoreInstance } from '../core/store';
 import { AppSnapshot, RouteManeuver, RoutePolyline } from '../core/contract';
-import { RouteProgress, routeProgressOf } from '../core/fog';
+import { REROUTE_COOLDOWN_MS, RouteProgress, routeProgressOf, shouldReroute } from '../core/fog';
 import {
   DRIVE_RESUME_METERS,
   ExploreScope,
@@ -96,6 +96,9 @@ export struct JourneyView {
   /** 用户主动终止探索（放弃这次盲盒）*/
   onAborted: () => void = () => {
   };
+  /** 偏航后请求重新规划路线（由 Index 提供，带接口调用与节流）*/
+  onReroute: (from: GeoPoint) => void = () => {
+  };
   /** 到达：由 Index 打开揭晓全屏 */
   onArrived: () => void = () => {
   };
@@ -117,6 +120,10 @@ export struct JourneyView {
   @State private showBuryHere: boolean = false;
   /** 刚埋完的提示（2 秒后自动消失） */
   @State private buryToast: string = '';
+  /** 上次重新规划的时间戳（0 = 还没重算过） */
+  private lastRerouteAt: number = 0;
+  /** 上一次重规划是否还在进行（避免并发打接口） */
+  private reroutePending: boolean = false;
   @State private paused: boolean = false;
   @State private pausedAccumMs: number = 0;
   @State private pauseStartedAt: number = 0;
@@ -398,6 +405,48 @@ export struct JourneyView {
     this.load();
     this.onChanged();
     this.handleEvents(events);
+    this.maybeReroute(point);
+  }
+
+  /**
+   * 偏航自动重规划。
+   *
+   * 旧版只在抽盒时规划一次：用户走岔了，路线永远指回原路 ——
+   * 屏幕显示「你离路径约 221 米」，但路线不会变，越走越离谱。
+   *
+   * 现在每次定位都判一次：偏离超过阈值 + 冷却结束 + 没到终点附近 → 从当前位置重算。
+   */
+  private maybeReroute(here: GeoPoint): void {
+    if (this.isDriveSegment()) return;
+    const progress: RouteProgress | undefined = this.routeProgress();
+    // 用 lateral（横向偏移）而不是 offRoute（到路线最短距离）—— 与 iOS RouteMath.progress 同口径
+    const offRoute: number = progress === undefined ? 0 : Math.abs(progress.lateral);
+    const session: QuestSession | undefined = this.session();
+    const remaining: number = session === undefined ? 0 : session.remainingMeters;
+    const now: number = Date.now();
+    const msSinceLast: number = this.lastRerouteAt === 0 ? REROUTE_COOLDOWN_MS + 1 : now - this.lastRerouteAt;
+    const should: boolean = shouldReroute({
+      offRoute: offRoute,
+      accuracyMeters: this.fixAccuracyMeters,
+      msSinceLastPlan: msSinceLast,
+      hasRoute: this.hasRoute(),
+      pending: this.reroutePending,
+      remainingMeters: remaining,
+      paused: this.paused
+    });
+    if (!should) return;
+    this.lastRerouteAt = now;
+    this.reroutePending = true;
+    this.onReroute(here);
+    // 由 Index 在规划完成后回调 onRerouteDone；这里兜一个超时防死锁
+    setTimeout(() => {
+      this.reroutePending = false;
+    }, 12000);
+  }
+
+  /** Index 规划完成（成功或失败）后调用，解除 pending */
+  rerouteFinished(): void {
+    this.reroutePending = false;
   }
 
   // ============================================================

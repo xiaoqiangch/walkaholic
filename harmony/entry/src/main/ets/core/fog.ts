@@ -651,3 +651,64 @@ export function estimatedMinutes(remainingMeters: number): number {
   const minutes: number = Math.round(remainingMeters / 75);
   return minutes < 1 ? 1 : minutes;
 }
+// ============================================================
+// 动态重新规划路线（偏航自动重算）
+// ============================================================
+
+/**
+ * 偏离路线超过这个距离才算「走岔了」（米）。
+ * 与 iOS JourneyView.loadRouteIfNeeded 的 max(45, accuracy*1.5) 保持一致。
+ */
+export const REROUTE_OFF_METERS: number = 45;
+
+/** GPS 精度差时把阈值放大：精度 30m 时间距要 45m 以上，避免一直「以为你走错了」 */
+export const REROUTE_ACCURACY_FACTOR: number = 1.5;
+
+/** 两次重规划的最小间隔（毫秒）。与 iOS 的 12s 对齐，避免站在路口犹豫时疯狂打接口 */
+export const REROUTE_COOLDOWN_MS: number = 12000;
+
+/** 距离目的地这么近就不再重规划（最后几十米重算没意义，还会让剩余距离跳动） */
+export const REROUTE_NEAR_TARGET_METERS: number = 60;
+
+/** 重规划判定输入 */
+export interface RerouteInput {
+  /** 当前偏离路线的米数（横向偏移，取绝对值） */
+  offRoute: number;
+  /** 这条定位的水平精度（米） */
+  accuracyMeters: number;
+  /** 距离上次规划过去了多久（毫秒）；没规划过传一个很大的数 */
+  msSinceLastPlan: number;
+  /** 手上有没有一条可用的路线 */
+  hasRoute: boolean;
+  /** 上一次规划是否还在进行中 */
+  pending: boolean;
+  /** 到目的地的剩余距离（米） */
+  remainingMeters: number;
+  /** 是否停下/暂停了（暂停时不重算，避免用户坐着休息也打车接口） */
+  paused: boolean;
+}
+
+/**
+ * 该不该重新规划路线？
+ *
+ * 真实场景：用户走到路口没按导航拐，或者抄近路、绕开施工 ——
+ * 旧版只会显示「你离路径约 X 米」，路线永远指回原来的路，越走越离谱。
+ *
+ * 判定顺序（任一不满足就不重算）：
+ *   1. 有路线、不在重算中、没暂停
+ *   2. 还没到目的地附近
+ *   3. 确实偏离够远
+ *   4. 距上次重算够久（冷却）
+ */
+export function shouldReroute(input: RerouteInput): boolean {
+  if (!input.hasRoute) return false;
+  if (input.pending) return false;
+  if (input.paused) return false;
+  if (!isFinite(input.offRoute) || input.offRoute < 0) return false;
+  if (input.remainingMeters <= REROUTE_NEAR_TARGET_METERS) return false;
+  const accuracy: number = isFinite(input.accuracyMeters) && input.accuracyMeters > 0 ? input.accuracyMeters : 0;
+  const threshold: number = Math.max(REROUTE_OFF_METERS, accuracy * REROUTE_ACCURACY_FACTOR);
+  if (input.offRoute < threshold) return false;
+  if (input.msSinceLastPlan < REROUTE_COOLDOWN_MS) return false;
+  return true;
+}

@@ -340,6 +340,36 @@ struct Index {
     }
   }
 
+  /**
+   * 偏航后从「当前位置」重算到目的地的步行路线。
+   *
+   * 与 planRouteInBackground 的区别：那个用 lastKnownOrigin（抽盒时的起点），
+   * 这里必须用**当前**位置，否则重算出来的还是原来那条路。
+   */
+  private async rerouteFrom(from: GeoPoint): Promise<void> {
+    if (this.kv === undefined) return;
+    const snapshot = getStore().snapshot();
+    const session = snapshot.session;
+    if (session === undefined || session.target === undefined) return;
+    const deps: QuestFlowDeps = {
+      http: this.http,
+      kv: this.kv,
+      readBundledKeys: (): string | undefined => this.bundledKeys,
+      adminBase: this.adminBase,
+      now: (): number => Date.now()
+    };
+    try {
+      const route: RoutePolyline | undefined = await planRoute(deps, from, session.target);
+      if (route !== undefined) {
+        // 关键：重算出的新路线要写回 store，JourneyView 才能立刻按新路走
+        getStore().setRoute(route);
+        this.refresh();
+      }
+    } catch (err) {
+      // 重算失败不打断用户：继续用旧路线导航
+    }
+  }
+
   /** 刷新账号状态文案（ProfileView 的入口右侧小字） */
   private refreshAccountLabel(): void {
     if (this.kv === undefined) {
@@ -1003,6 +1033,9 @@ struct Index {
           winHeight: this.winHeight,
           onBack: () => {
             this.closeJourney();
+          },
+          onReroute: (from: GeoPoint) => {
+            this.rerouteFrom(from);
           },
           onAborted: () => {
             // 终止探索：关掉旅程页回首页（session 已被 abandonQuest 清掉）

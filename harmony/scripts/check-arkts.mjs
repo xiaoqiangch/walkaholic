@@ -381,6 +381,14 @@ function coreText(name) {
   return fs.readFileSync(file, 'utf8');
 }
 
+/** 读 docs 目录下的文档（用于校验三端契约文档存在） */
+function readDoc(name) {
+  const repoRoot = path.resolve(HARMONY, '..');
+  const file = path.join(repoRoot, 'docs', name);
+  if (!fs.existsSync(file)) return '';
+  return fs.readFileSync(file, 'utf8');
+}
+
 /** 读 ets 目录下任意相对路径的文件（components/、views/、pages/ 都行） */
 function etsText(relativePath) {
   const file = path.join(ETS_ROOT, relativePath);
@@ -1199,6 +1207,61 @@ function checkLoginPlatform() {
 }
 
 // ============================================================
+// 17) 偏航自动重规划（导航要有动态规划能力）
+// ============================================================
+
+/**
+ * 用户反馈：「导航地图在启动步行的时候没有动态规划的能力，
+ *            用户如果偏移的时候它不会动态的调整路线」
+ *
+ * 守四件事：
+ *   A. core/fog.ts 有可测试的判定函数（阈值 / 冷却 / 各种防护）
+ *   B. JourneyView 每次定位都会判一次
+ *   C. Index 真的用**当前位置**重算（不是抽盒起点）
+ *   D. 重算结果要写回 store，否则 UI 看不到新路线
+ */
+function checkReroute() {
+  const fog = coreText('fog.ts');
+  expectIn('偏航重规划', 'core/fog.ts', fog, [
+    'REROUTE_OFF_METERS',
+    'REROUTE_COOLDOWN_MS',
+    'REROUTE_NEAR_TARGET_METERS',
+    'export function shouldReroute'
+  ]);
+
+  const journey = etsText('views/JourneyView.ets');
+  expectIn('偏航重规划', 'views/JourneyView.ets', journey, [
+    'maybeReroute',
+    'shouldReroute({',
+    'this.onReroute(here)',
+    'onReroute: (from: GeoPoint) => void'
+  ]);
+  // 每次定位都要判：onGeoPoint 里必须调用
+  if (!journey.includes('this.handleEvents(events);\n    this.maybeReroute(point);')) {
+    fail('偏航重规划', 'JourneyView.onGeoPoint 没有在每次定位后调用 maybeReroute');
+  }
+
+  const index = etsText('pages/Index.ets');
+  expectIn('偏航重规划', 'pages/Index.ets', index, [
+    'rerouteFrom',
+    'onReroute: (from: GeoPoint) => {',
+    'planRoute(deps, from, session.target)',
+    'getStore().setRoute(route)'
+  ]);
+  // 必须从当前位置重算，不能用 lastKnownOrigin
+  if (index.includes('planRoute(deps, snapshot.lastKnownOrigin')) {
+    fail('偏航重规划', 'Index 用抽盒起点重算路线 —— 那算出来还是原来那条路');
+  }
+  // 三端契约要有文档记录
+  const navDoc = readDoc('navigation.md');
+  expectIn('偏航重规划', 'docs/navigation.md', navDoc, [
+    '偏航自动重规划',
+    'max(45',
+    '12 s'
+  ]);
+}
+
+// ============================================================
 // 输出
 // ============================================================
 
@@ -1218,7 +1281,8 @@ const sections = [
   ['疆域对齐', checkTerritory],
   ['拍照验证', checkPhotoGpsGuard],
   ['方向罗盘', checkDirectionDial],
-  ['登录平台', checkLoginPlatform]
+  ['登录平台', checkLoginPlatform],
+  ['偏航重规划', checkReroute]
 ];
 
 console.log('═══ 步迷 Walkaholic · HarmonyOS ArkTS 静态自检 ═══');

@@ -285,6 +285,10 @@ import {
   fogWindow,
   pointAlongPath,
   routeProgressOf,
+  shouldReroute,
+  REROUTE_OFF_METERS,
+  REROUTE_COOLDOWN_MS,
+  REROUTE_NEAR_TARGET_METERS,
   segmentBearing,
   shouldShowOffRoute
 } from '../entry/src/main/ets/core/fog';
@@ -5249,4 +5253,146 @@ test('方向偏好：angularGap 计算正确（含跨 0° 边界）', () => {
   assert.equal(angularGap(0, 180), 180);
   assert.equal(angularGap(90, 270), 180);
   assert.equal(angularGap(45, 90), 45);
+});
+
+// ============================================================
+// 动态重新规划路线（偏航自动重算）
+// ============================================================
+
+test('偏航重规划：正常在路上走时不该重算', () => {
+  assert.equal(shouldReroute({
+    offRoute: 5,
+    accuracyMeters: 0,
+    msSinceLastPlan: 60000,
+    hasRoute: true,
+    pending: false,
+    remainingMeters: 800,
+    paused: false
+  }), false);
+});
+
+test('偏航重规划：偏离超过阈值且冷却结束 → 要重算', () => {
+  assert.equal(shouldReroute({
+    offRoute: REROUTE_OFF_METERS + 10,
+    accuracyMeters: 0,
+    msSinceLastPlan: REROUTE_COOLDOWN_MS + 1,
+    hasRoute: true,
+    pending: false,
+    remainingMeters: 800,
+    paused: false
+  }), true);
+});
+
+test('偏航重规划：冷却期内的第二次偏航不重算（防打爆接口）', () => {
+  assert.equal(shouldReroute({
+    offRoute: 200,
+    accuracyMeters: 0,
+    msSinceLastPlan: 3000,
+    hasRoute: true,
+    pending: false,
+    remainingMeters: 800,
+    paused: false
+  }), false);
+});
+
+test('偏航重规划：上一次还在算的时候不并发', () => {
+  assert.equal(shouldReroute({
+    offRoute: 200,
+    accuracyMeters: 0,
+    msSinceLastPlan: 60000,
+    hasRoute: true,
+    pending: true,
+    remainingMeters: 800,
+    paused: false
+  }), false);
+});
+
+test('偏航重规划：快到目的地就不重算了（剩余距离会乱跳）', () => {
+  assert.equal(shouldReroute({
+    offRoute: 200,
+    accuracyMeters: 0,
+    msSinceLastPlan: 60000,
+    hasRoute: true,
+    pending: false,
+    remainingMeters: REROUTE_NEAR_TARGET_METERS - 10,
+    paused: false
+  }), false);
+});
+
+test('偏航重规划：暂停中不重算（用户坐着休息）', () => {
+  assert.equal(shouldReroute({
+    offRoute: 200,
+    accuracyMeters: 0,
+    msSinceLastPlan: 60000,
+    hasRoute: true,
+    pending: false,
+    remainingMeters: 800,
+    paused: true
+  }), false);
+});
+
+test('偏航重规划：手上没有路线时不该重算（先规划才有得重算）', () => {
+  assert.equal(shouldReroute({
+    offRoute: 200,
+    accuracyMeters: 0,
+    msSinceLastPlan: 60000,
+    hasRoute: false,
+    pending: false,
+    remainingMeters: 800,
+    paused: false
+  }), false);
+});
+
+test('偏航重规划：offRoute 非法值不触发', () => {
+  assert.equal(shouldReroute({
+    offRoute: NaN,
+    accuracyMeters: 0,
+    msSinceLastPlan: 60000,
+    hasRoute: true,
+    pending: false,
+    remainingMeters: 800,
+    paused: false
+  }), false);
+  assert.equal(shouldReroute({
+    offRoute: -1,
+    accuracyMeters: 0,
+    msSinceLastPlan: 60000,
+    hasRoute: true,
+    pending: false,
+    remainingMeters: 800,
+    paused: false
+  }), false);
+});
+
+test('偏航重规划：恰好等于阈值才触发（边界）', () => {
+  assert.equal(shouldReroute({
+    offRoute: REROUTE_OFF_METERS,
+    accuracyMeters: 0,
+    msSinceLastPlan: REROUTE_COOLDOWN_MS,
+    hasRoute: true,
+    pending: false,
+    remainingMeters: 800,
+    paused: false
+  }), true);
+});
+
+test('偏航重规划：GPS 精度差时阈值自动放大（精度 40m → 需偏离 60m）', () => {
+  const base = {
+    msSinceLastPlan: REROUTE_COOLDOWN_MS + 1,
+    hasRoute: true,
+    pending: false,
+    remainingMeters: 800,
+    paused: false
+  };
+  // 精度 40m × 1.5 = 60m，偏离 50m 还不够
+  assert.equal(shouldReroute(Object.assign({}, base, { offRoute: 50, accuracyMeters: 40 })), false);
+  // 偏离 61m 才触发
+  assert.equal(shouldReroute(Object.assign({}, base, { offRoute: 61, accuracyMeters: 40 })), true);
+  // 精度好（5m）时 46m 就触发
+  assert.equal(shouldReroute(Object.assign({}, base, { offRoute: 46, accuracyMeters: 5 })), true);
+});
+
+test('偏航重规划：与 iOS 阈值对齐（45m / 12s）', () => {
+  assert.equal(REROUTE_OFF_METERS, 45, '阈值应与 iOS max(45, accuracy*1.5) 一致');
+  assert.equal(REROUTE_COOLDOWN_MS, 12000, '冷却应与 iOS 的 12s 一致');
 });
