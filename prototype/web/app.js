@@ -2022,10 +2022,11 @@
      - 跟随手机朝向旋转：「北」始终指向真实北方
      ============================================================ */
   var DIAL_DIRECTIONS = [
-    { bearing: 0, label: '北', arrow: '↑' },
-    { bearing: 90, label: '东', arrow: '→' },
-    { bearing: 180, label: '南', arrow: '↓' },
-    { bearing: 270, label: '西', arrow: '←' }
+    // 只保留方位字：箭头会和「反旋保持文字正着」冲突（详见 directionDialHTML 注释）
+    { bearing: 0, label: '北' },
+    { bearing: 90, label: '东' },
+    { bearing: 180, label: '南' },
+    { bearing: 270, label: '西' }
   ];
 
   function dialLabelOf(bearing) {
@@ -2048,6 +2049,15 @@
     };
   }
 
+  /**
+   * ⚠️ 方位按钮里不画箭头。
+   *
+   * 罗盘旋转层转 -heading 把「北」摆到真实北方的位置，按钮内容再反旋 +heading
+   * 让文字保持正着 —— 箭头也会跟着反旋，于是永远指向屏幕上方，
+   * 与按钮自己的方位矛盾（手机朝东南时「北」在左下角，箭头却朝上）。
+   *
+   * 方位字 + 圆周位置已足够表意；「哪边是北」只由随旋转层一起转的红色 ▲ 负责。
+   */
   function directionDialHTML() {
     var info = dialHeadingInfo();
     var rotate = info.following ? -info.heading : 0;
@@ -2059,7 +2069,6 @@
         ' aria-label="向' + d.label + '探索">' +
         '<span class="dial__dir-inner">' +
         '<span class="dial__dir-label">' + d.label + '</span>' +
-        '<span class="dial__dir-arrow" aria-hidden="true">' + d.arrow + '</span>' +
         '</span></button>';
     }).join('');
 
@@ -2089,7 +2098,6 @@
       '<div class="dial__rotor" style="transform: rotate(' + rotate + 'deg)">' +
       '<span class="dial__ring" aria-hidden="true"></span>' +
       '<span class="dial__ring-inner" aria-hidden="true"></span>' +
-      '<span class="dial__north" aria-hidden="true">▲</span>' +
       ticks +
       dirs +
       '</div>' +

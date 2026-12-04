@@ -1081,6 +1081,16 @@ function checkDirectionDial() {
     ]);
   }
 
+  // B0. 方位按钮里不许出现方向箭头，也不许再有额外的正北三角
+  //     原因：按钮内容会被反旋保持文字正着，箭头也会跟着反旋 →
+  //     永远指向屏幕上方，与按钮所在方位自相矛盾（用户反馈「箭头让人混淆」）
+  if (dial.includes("arrowFor(") || dial.includes("'↑'") || dial.includes("'→'")) {
+    fail('方向罗盘', 'DirectionDial 的方位按钮里出现了箭头 —— 箭头会被反旋，与按钮方位矛盾');
+  }
+  if (dial.includes("Text('▲')")) {
+    fail('方向罗盘', 'DirectionDial 又画了正北三角 —— 方位字已在真实方位上，重复标注会让人混淆');
+  }
+
   // B. 首页主卡必须用罗盘，且不再有单按钮
   const home = etsText('views/HomeView.ets');
   if (home.length === 0) {

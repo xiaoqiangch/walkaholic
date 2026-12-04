@@ -88,16 +88,26 @@ export struct DirectionDial {
     return (this.dialSize - this.dirButtonSize()) / 2 - 2;
   }
 
+  /**
+   * 单个方位按钮。
+   *
+   * ⚠️ 这里**不能**画箭头。
+   * 罗盘的旋转层用 -heading 把「北」摆到真实北方的位置上，
+   * 按钮内容再用 +heading 反旋保持文字正着 —— 箭头也在反旋的内容里，
+   * 于是它永远指向屏幕上方，与按钮自己所在的方位自相矛盾：
+   * 手机朝东南时「北」按钮在左下角，箭头却还朝上，用户会以为北在上。
+   *
+   * 方位字 + 它在圆周上的位置就是罗盘的全部语义：
+   * 「北」在左下角 → 北就在左下角。不再额外画正北三角 ——
+   * 那等于同一件事标两遍，用户反而要猜「到底哪个才算数」。
+   */
   @Builder
   directionButton(dir: DialDirection) {
-    Column({ space: 1 }) {
+    Column({ space: 0 }) {
       Text(dir.label)
-        .fontSize(WAFont.captionSm)
-        .fontWeight(FontWeight.Medium)
+        .fontSize(WAFont.titleSm)
+        .fontWeight(FontWeight.Bold)
         .fontColor(WAColor.amber)
-      Text(this.arrowFor(dir.bearing))
-        .fontSize(WAFont.microSm)
-        .fontColor(WAColor.amberDeep)
     }
     .width(this.dirButtonSize())
     .height(this.dirButtonSize())
@@ -117,13 +127,6 @@ export struct DirectionDial {
       if (event.type === TouchType.Up || event.type === TouchType.Cancel) this.pressedBearing = -1;
     })
     .accessibilityText('向' + this.fullLabel(dir.bearing) + '探索')
-  }
-
-  private arrowFor(bearing: number): string {
-    if (bearing === 0) return '↑';
-    if (bearing === 90) return '→';
-    if (bearing === 180) return '↓';
-    return '←';
   }
 
   private fullLabel(bearing: number): string {
@@ -238,21 +241,13 @@ export struct DirectionDial {
     .height(this.dialSize)
   }
 
-  /** 正北标记：罗盘旋转时跟着转到真实北方 */
-  @Builder
-  northMark() {
-    Text('▲')
-      .fontSize(9)
-      .fontColor(WAColor.ember)
-      .position({ x: this.dialSize / 2 - 5, y: 0 })
-  }
-
   build() {
     Stack({ alignContent: Alignment.Center }) {
-      // 旋转层：环 + 刻度 + 四向按钮 + 正北标记，一起跟着手机转
+      // 旋转层：环 + 刻度 + 四向按钮，一起跟着手机转。
+      // 不另画「正北标记」—— 方位字本身就在真实方位上，再加一个三角
+      // 等于同一件事标两遍，反而让人找哪个才算数。
       Stack({ alignContent: Alignment.Center }) {
         this.rotatingDial()
-        this.northMark()
       }
       .width(this.dialSize)
       .height(this.dialSize)
