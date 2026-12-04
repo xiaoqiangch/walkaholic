@@ -50,6 +50,14 @@ export interface StoreExtras {
   realPlaces: Place[];
   /** 已经发过安慰奖的惊喜 id（同一颗只发一次） */
   consolationPaid: string[];
+  /**
+   * 抽到过的地点 id（含还没走到 / 中途放弃的）。
+   *
+   * 为什么不能只靠 profile.cards：卡片要「走到并拍照」才产生，
+   * 于是「抽到 → 觉得太远 → 重抽」这条最常见的路径完全不记录，
+   * 同一个地方会被反复抽中。这里在**抽中的那一刻**就记下。
+   */
+  drawnPlaceIDs: string[];
   /** 进行中的旅程（契约外：原型重启后仍能回到旅程页；正式版可只放内存） */
   session?: QuestSession;
   /** 当前旅程地点（契约外：与 session 一起恢复，避免图鉴/揭晓丢地点） */
@@ -424,6 +432,7 @@ function decodeExtras(record: Record<string, unknown>): StoreExtras {
       feed: [],
       realPlaces: [],
       consolationPaid: [],
+      drawnPlaceIDs: [],
       selectedScope: ExploreScope.Walk
     };
     return empty;
@@ -436,6 +445,7 @@ function decodeExtras(record: Record<string, unknown>): StoreExtras {
     feed: decodeFeed(extrasRecord, 'feed'),
     realPlaces: decodePlaces(extrasRecord, 'realPlaces'),
     consolationPaid: readStringArray(extrasRecord, 'consolationPaid'),
+    drawnPlaceIDs: readStringArray(extrasRecord, 'drawnPlaceIDs'),
     selectedScope: decodeScope(readString(extrasRecord, 'selectedScope', 'walk'))
   };
   const lastWalkAt: unknown = extrasRecord['lastWalkAt'];
@@ -485,6 +495,7 @@ function serializableExtras(extras: StoreExtras): StoreExtras {
     feed: extras.feed,
     realPlaces: extras.realPlaces,
     consolationPaid: extras.consolationPaid.slice(),
+    drawnPlaceIDs: extras.drawnPlaceIDs.slice(),
     selectedScope: extras.selectedScope
   };
   if (extras.lastWalkAt !== undefined) copy.lastWalkAt = extras.lastWalkAt;

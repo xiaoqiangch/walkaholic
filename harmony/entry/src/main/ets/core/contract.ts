@@ -157,6 +157,14 @@ export interface KeyValueStore {
 
 export interface WalkaholicStoreApi {
   // ---------- 抽盒 ----------
+  /**
+   * 不该再抽到的地点 id 合集（已收录的卡片 + 抽到过但没走完的）。
+   *
+   * 为什么需要：`profile.cards` 要「走到并拍照」才产生，于是
+   * 「抽到 → 觉得太远 → 重抽」这条路径完全不记录，同一个地方会被反复抽中。
+   * 抽中的那一刻就把 placeID 记进 `extras.drawnPlaceIDs`，这里合并两处来源。
+   */
+  excludedPlaceIDs(): string[];
   /** 选择心情 */
   setMood(mood: Mood): void;
   /** 选择时长 */

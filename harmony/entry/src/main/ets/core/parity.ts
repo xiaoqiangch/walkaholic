@@ -628,14 +628,55 @@ export function pickCandidate(
   return rollFromRanks(pool, options.random);
 }
 
+/**
+ * 把「卡片里存的 placeID」翻成候选池里的 id，用于排除已去过的地方。
+ *
+ * 为什么需要这层翻译（这是「开过的盲盒又被抽中」的根因）：
+ * 同一家店在不同层用的是不同 id ——
+ * - 候选池：策展点是 `curated-poi-xxx`，多数据源是 `amap-xxx` / `osm-node-xxx` / `wiki-xxx`
+ * - `Place.id`（也就是 PlaceCard.placeID）：策展点是 `poi-xxx`（`makeCuratedPlace`
+ *   用原始 poi.id，没有 curated- 前缀），真实点是 `real-` + 候选 id
+ *
+ * 于是「候选 id」和「卡片里存的 id」永远不相等，排除表形同虚设：
+ * 抽到哪儿都算「没去过」，同一个地方会被反复抽中。
+ *
+ * 这里把两边都归一到「数据源原始 id」再比较（`curated-` / `real-` 都剥掉）。
+ */
+export function normalizePlaceIDForExclusion(id: string): string {
+  let value: string = id;
+  if (value.startsWith('real-')) value = value.slice('real-'.length);
+  if (value.startsWith('curated-')) value = value.slice('curated-'.length);
+  return value;
+}
+
+/** 排除表：当前有哪几种写法都铺开，供候选池做 O(1) 判断 */
+export function exclusionKeys(ids: string[] | undefined): Set<string> {
+  const keys: Set<string> = new Set<string>();
+  if (ids === undefined) return keys;
+  for (let i = 0; i < ids.length; i += 1) {
+    const raw: string = ids[i];
+    keys.add(raw);
+    keys.add(normalizePlaceIDForExclusion(raw));
+  }
+  return keys;
+}
+
+/** 候选 id / 卡片 id 是否指向同一个地点 */
+export function isSamePlaceID(a: string, b: string): boolean {
+  if (a === b) return true;
+  return normalizePlaceIDForExclusion(a) === normalizePlaceIDForExclusion(b);
+}
+
 /** 收集合格候选（不含方向过滤） */
 function buildPool(candidates: PoiCandidate[], options: PickOptions): RankedCandidate[] {
   const pool: RankedCandidate[] = [];
-  const excluded: string[] = options.excludedIDs === undefined ? [] : options.excludedIDs;
+  // 排除表必须按「两边都归一化」比较：卡片里存 `real-xxx` / `poi-xxx`，
+  // 候选池里是 `xxx` / `curated-poi-xxx`，直接 === 永远不相等。
+  const excluded: Set<string> = exclusionKeys(options.excludedIDs);
   for (let i = 0; i < candidates.length; i += 1) {
     const candidate: PoiCandidate = candidates[i];
     if (!isFinite(candidate.latitude) || !isFinite(candidate.longitude)) continue;
-    if (excluded.indexOf(candidate.id) >= 0) continue;
+    if (excluded.has(candidate.id) || excluded.has(normalizePlaceIDForExclusion(candidate.id))) continue;
     if (!scoreWalkworthy(candidate.name).ok) continue;
     const meters: number = candidate.distance === undefined
       ? candidateDistance(options.origin, candidate)

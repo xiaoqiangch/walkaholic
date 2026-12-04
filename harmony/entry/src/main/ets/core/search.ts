@@ -17,7 +17,7 @@
 
 import { GeoPoint, Mood, Place, ExploreScope, WalkDuration } from './types';
 import { HttpClient, MapKeys, SourceReport, errorText } from './http';
-import { PoiCandidate, isDullCandidate, pickCandidate, roamRange, tierParams, MIN_PLACE_DISTANCE_METERS, TierParams, expandParams, EXPAND_MAX_STEPS } from './parity';
+import { PoiCandidate, isDullCandidate, pickCandidate, roamRange, tierParams, MIN_PLACE_DISTANCE_METERS, TierParams, expandParams, EXPAND_MAX_STEPS, exclusionKeys } from './parity';
 import { nearby, roamNearby } from './providers';
 import { makeRealPlace, realCategoryFromKey } from './catalog';
 import { DayMoment, currentMoment } from './moment';
@@ -155,13 +155,18 @@ export function pickCurated(
   minDistance: number,
   maxDistance: number,
   random: number,
-  direction?: number
+  direction?: number,
+  excludedPlaceIDs?: string[]
 ): CuratedPoi | undefined {
+  const excluded: Set<string> = exclusionKeys(excludedPlaceIDs);
   const candidates: PoiCandidate[] = [];
   for (let i = 0; i < curated.length; i += 1) {
     const poi: CuratedPoi = curated[i];
     if (!isFinite(poi.lat) || !isFinite(poi.lon)) continue;
     if (poi.name.trim().length === 0) continue;
+    // 已经去过的不再抽（这里必须自己过滤：下面 pickCandidate 拿到的是
+    // 候选 id `curated-xxx`，而卡片里存的是 `xxx`，不先归一化就永远排除不掉）
+    if (excluded.has(poi.id) || excluded.has('curated-' + poi.id) || excluded.has('real-' + poi.id)) continue;
     candidates.push(curatedToCandidate(poi));
   }
   if (candidates.length === 0) return undefined;
@@ -305,7 +310,7 @@ function pickFromPool(
 
   // ① 策展数据优先（人工审核过的最可靠；纯本地，不发请求）
   const curatedPick: CuratedPoi | undefined = pickCurated(
-    curated, origin, mood, relax, minDistance, maxDistance, random, options.direction
+    curated, origin, mood, relax, minDistance, maxDistance, random, options.direction, excluded
   );
   if (curatedPick !== undefined) {
     const attempt: TierAttempt = {
@@ -428,7 +433,7 @@ async function attemptTier(
 
   // ① 策展数据优先（人工审核过的最可靠）
   const curatedPick: CuratedPoi | undefined = pickCurated(
-    curated, origin, mood, relax, minDistance, maxDistance, random, options.direction
+    curated, origin, mood, relax, minDistance, maxDistance, random, options.direction, excluded
   );
   if (curatedPick !== undefined) {
     const attempt: TierAttempt = {

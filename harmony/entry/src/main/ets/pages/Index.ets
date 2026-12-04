@@ -727,10 +727,6 @@ struct Index {
             this.tabsController.changeIndex(TAB_CARDS);
             this.refresh();
           },
-          onOpenBury: () => {
-            this.activeOverlay = OVERLAY_BURY;
-            this.refresh();
-          },
           onOpenMySurprises: () => {
             this.activeOverlay = OVERLAY_SURPRISES;
             this.syncSurprises();

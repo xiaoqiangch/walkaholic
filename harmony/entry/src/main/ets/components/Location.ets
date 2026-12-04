@@ -15,6 +15,7 @@ import { sensor } from '@kit.SensorServiceKit';
 import { GeoPoint } from '../core/types';
 import { bearing, distance } from '../core/geo';
 import { MAX_WALKING_FIX_ACCURACY_METERS, WalkingFixFilter } from '../core/location';
+import { alphaToHeading } from '../core/compass';
 
 /** 兜底轮询间隔：1.5 秒（原来 5 秒，用户感觉「导航半天不动」） */
 const POLL_INTERVAL_MS: number = 1500;
@@ -210,11 +211,24 @@ export function getCurrentLocationOnce(timeoutMs: number): Promise<GeoPoint> {
  */
 /**
  * 罗盘：@ohos.sensor 的 ORIENTATION。
- * alpha 语义与 Android 方位角一致：0 = 正北，**顺时针递增**（东 = 90）。
- * 所以朝向（顺时针从北算）= alpha 本身，不要再做 360-alpha ——
- * 之前写成 360-alpha 会让「人向左转、地图向右转」，方向完全相反。
+ *
+ * alpha 的语义（这次查源码定下来的，不再靠猜）：
+ * OpenHarmony 的 ORIENTATION 由系统用加速度计 + 磁力计算出来，取欧拉角用的是
+ * `SensorAlgorithm::GetDirection`：`azimuth = atan2(R[1], R[5])`，
+ * 和 Android `SensorManager.getOrientation` 完全同一套约定 ——
+ * **逆时针为正**（数学标准），设备朝东时 alpha ≈ 270，朝西时 ≈ 90。
+ *
+ * 但本 App 内部（DirectionDial 的 -heading 旋转层、JourneyView 的 heading-up、
+ * FogPath 的用户朝向扇形）统一用**罗盘方位角**：0 = 正北，**顺时针递增**（东 = 90）。
+ *
+ * 所以必须换算：朝向 = (360 - alpha) % 360。
+ *
+ * 历史教训：`db33bb7` 把这里改成了直接用 alpha，理由是「alpha 应该是顺时针」——
+ * 那是猜的（当时注释里还留着「待 DevEco 验证」），结果整个首页罗盘反了：
+ * 手机朝东时它把「北」画到右边，用户看到的方位与真实方位差 180° 左右。
+ * 用 alpha 会让「北」镜像到另一边；用 360-alpha 才是真正的顺时针方位角。
+ *
  * 地图「朝上」= 设备朝向，这样用户转身时地图跟着转。
- * ⚠️ 待 DevEco 验证：sensor.on(sensor.SensorId.ORIENTATION) 的 API 12 写法。
  */
 export class CompassWatcher {
   private active: boolean = false;
@@ -231,7 +245,13 @@ export class CompassWatcher {
       if (typeof alpha !== 'number' || isNaN(alpha)) {
         return;
       }
-      const raw: number = ((alpha % 360) + 360) % 360;
+      // 传感器 alpha 是逆时针为正；这里换成罗盘方位角（顺时针从北算）。
+      // 换算逻辑抽在 core/compass.ts（纯函数 + 单测），见文件头注释。
+      const converted: number = alphaToHeading(alpha);
+      if (converted < 0) {
+        return;
+      }
+      const raw: number = converted;
       if (this.heading < 0) {
         this.heading = raw;
         this.emitted = raw;

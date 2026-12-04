@@ -150,6 +150,8 @@ export function demoExtras(now: number): StoreExtras {
     feed: demoFeed(now),
     realPlaces: [],
     consolationPaid: [],
+    // 演示数据不启用抽盒去重（demoMode 恒为 false，这里只为满足类型）
+    drawnPlaceIDs: [],
     selectedScope: ExploreScope.Walk
   };
   return extras;

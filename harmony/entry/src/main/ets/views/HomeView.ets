@@ -71,9 +71,6 @@ export struct HomeView {
   /** 罗盘中心：在当前位置埋一个盲盒 */
   onBuryHere: () => void = () => {
   };
-  /** 打开埋惊喜面板（首页「埋下一个」） */
-  onOpenBury: () => void = () => {
-  };
   /** 打开「我的惊喜」（回执 / 我埋的 / 我找到的） */
   onOpenMySurprises: () => void = () => {
   };
@@ -482,6 +479,12 @@ export struct HomeView {
     return out;
   }
 
+  /** 除「最近一张」之外的其余地点（横排缩略图用，避免与上面重复） */
+  private olderPlaces(): Place[] {
+    const all: Place[] = this.recentPlaces();
+    return all.length <= 1 ? [] : all.slice(1);
+  }
+
   /** 本周新增卡片数（最近 7 天收录的） */
   private weeklyNewCards(): number {
     const weekAgo: number = Date.now() - 7 * 24 * 60 * 60 * 1000;
@@ -493,148 +496,125 @@ export struct HomeView {
     return count;
   }
 
+  /**
+   * 最近探索（合并了原来「最近探索」+「上一次的惊喜」两块）。
+   *
+   * 为什么合并：两块渲染的是同一批数据（profile.cards 按收录时间倒序），
+   * 只是一块横排缩略图、一块单独拎出最新的一张。用户在首页会看到同一个地点
+   * 出现两次，且两块的入口都指向图鉴 —— 纯冗余，还占掉一屏里最贵的位置。
+   *
+   * 现在的结构：一张卡 = 「最新那一张」放大 + 其余横排。
+   * 信息不减（最新的地点名 / 时间仍在，只是不再重复标题），少一块卡。
+   */
   @Builder
   recentSection() {
-    if (this.recentPlaces().length === 0) {
-      // 还没有探索记录：也要把这块显示出来（否则用户以为界面是空的）
-      Column({ space: 6 }) {
-        Row() {
-          Text('最近探索')
-            .fontSize(WAFont.titleSm)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(WAColor.ink)
-          Blank()
+    Column({ space: 10 }) {
+      Row() {
+        Text('最近探索')
+          .fontSize(WAFont.titleSm)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(WAColor.ink)
+        Blank()
+        if (this.snapshot.profile.cards.length > 0) {
+          Text('近 7 天 +' + String(this.weeklyNewCards()))
+            .fontSize(WAFont.microSm)
+            .fontColor(WAColor.ink3)
         }
-        .width('100%')
+      }
+      .width('100%')
+
+      if (this.recentPlaces().length === 0) {
         Text('还没有走过的地点。点一个方向开始，路上遇到的都会出现在这里。')
           .fontSize(WAFont.microSm)
           .fontColor(WAColor.ink3)
           .lineHeight(18)
           .width('100%')
-      }
-      .width('100%')
-      .padding({ left: 16, right: 16, top: 14, bottom: 14 })
-      .backgroundColor(WAColor.paper)
-      .borderRadius(WASize.cardRadius)
-      .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
-      .alignItems(HorizontalAlign.Start)
-    } else {
-      Column({ space: 10 }) {
-        Row() {
-          Text('最近探索')
-            .fontSize(WAFont.titleSm)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(WAColor.ink)
-          Blank()
-          Text('近 7 天 +' + String(this.weeklyNewCards()))
-            .fontSize(WAFont.microSm)
+      } else {
+        // 最新的一张：地点名 + 多久以前（原「上一次的惊喜」的全部信息，但不重复标题）
+        Row({ space: 12 }) {
+          Stack({ alignContent: Alignment.Center }) {
+            SymbolGlyph($r('sys.symbol.' + this.latestSymbol()))
+              .fontSize(WASize.iconSize)
+              .fontColor([WAColor.ink2])
+              .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+          }
+          .width(46)
+          .height(46)
+          .backgroundColor(WAColor.paper2)
+          .borderRadius(WASize.cardRadiusXs)
+
+          Column({ space: 2 }) {
+            Text('最近一张')
+              .fontSize(WAFont.micro)
+              .fontColor(WAColor.ink3)
+            Text(this.latestName())
+              .fontSize(WAFont.bodySm)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(WAColor.ink)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text(this.latestDayText())
+              .fontSize(WAFont.captionSm)
+              .fontColor(WAColor.ink3)
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+
+          Text('›')
+            .fontSize(WAFont.caption)
             .fontColor(WAColor.ink3)
         }
         .width('100%')
+        .onClick(() => {
+          this.onOpenCards();
+        })
 
-        Scroll() {
-          Row({ space: 10 }) {
-            ForEach(this.recentPlaces(), (place: Place) => {
-              Column({ space: 4 }) {
-                Stack({ alignContent: Alignment.Center }) {
-                  Text(place.emoji)
-                    .fontSize(22)
+        // 其余地点：横排缩略图（去掉最新那张，避免和上面重复）
+        if (this.olderPlaces().length > 0) {
+          Scroll() {
+            Row({ space: 10 }) {
+              ForEach(this.olderPlaces(), (place: Place) => {
+                Column({ space: 4 }) {
+                  Stack({ alignContent: Alignment.Center }) {
+                    Text(place.emoji)
+                      .fontSize(22)
+                  }
+                  .width(52)
+                  .height(52)
+                  .backgroundColor(WAColor.paper)
+                  .borderRadius(WASize.cardRadiusSm)
+                  .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
+
+                  Text(place.name)
+                    .fontSize(WAFont.microSm)
+                    .fontColor(WAColor.ink2)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .width(60)
+                    .textAlign(TextAlign.Center)
                 }
-                .width(52)
-                .height(52)
-                .backgroundColor(WAColor.paper)
-                .borderRadius(WASize.cardRadiusSm)
-                .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
-
-                Text(place.name)
-                  .fontSize(WAFont.microSm)
-                  .fontColor(WAColor.ink2)
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .width(60)
-                  .textAlign(TextAlign.Center)
-              }
-              .width(60)
-            }, (place: Place) => place.id)
+                .width(60)
+              }, (place: Place) => place.id)
+            }
           }
+          .scrollable(ScrollDirection.Horizontal)
+          .scrollBar(BarState.Off)
+          .width('100%')
+          .margin({ top: 2 })
         }
-        .scrollable(ScrollDirection.Horizontal)
-        .scrollBar(BarState.Off)
-        .width('100%')
       }
-      .width('100%')
-      .padding({ left: 16, right: 16, top: 14, bottom: 14 })
-      .backgroundColor(WAColor.paper)
-      .borderRadius(WASize.cardRadius)
-      .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
-      .alignItems(HorizontalAlign.Start)
     }
+    .width('100%')
+    .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+    .backgroundColor(WAColor.paper)
+    .borderRadius(WASize.cardRadius)
+    .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
+    .alignItems(HorizontalAlign.Start)
   }
 
   @Builder
   statsRow() {
     WaStatsRow({ items: this.statsItems(), roomy: !this.isShort() })
-  }
-
-  @Builder
-  lastSurpriseSection() {
-    if (this.hasLastSurprise()) {
-      Row({ space: 12 }) {
-        Stack({ alignContent: Alignment.Center }) {
-          SymbolGlyph($r('sys.symbol.' + this.latestSymbol()))
-            .fontSize(WASize.iconSize)
-            .fontColor([WAColor.ink2])
-            .renderingStrategy(SymbolRenderingStrategy.SINGLE)
-        }
-        .width(46)
-        .height(56)
-        .backgroundColor(WAColor.paper2)
-        .borderRadius(WASize.cardRadiusXs)
-
-        Column({ space: 2 }) {
-          WaMicroLabel({ text: '上一次的惊喜' })
-          Text(this.latestName())
-            .fontSize(WAFont.bodySm)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(WAColor.ink)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.latestDayText())
-            .fontSize(WAFont.captionSm)
-            .fontColor(WAColor.ink3)
-        }
-        .alignItems(HorizontalAlign.Start)
-        .layoutWeight(1)
-
-        Text('›')
-          .fontSize(WAFont.caption)
-          .fontColor(WAColor.ink3)
-      }
-      .width('100%')
-      .padding({ left: 10, right: 14, top: 10, bottom: 10 })
-      .backgroundColor(WAColor.paper)
-      .borderRadius(WASize.cardRadius)
-      .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
-      .onClick(() => {
-        this.onOpenCards();
-      })
-    } else {
-      Column({ space: 4 }) {
-        Text('第一盒还没开。')
-          .fontSize(WAFont.bodySm)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(WAColor.ink)
-        Text('城市已经准备好了。')
-          .fontSize(WAFont.caption)
-          .fontColor(WAColor.ink3)
-      }
-      .alignItems(HorizontalAlign.Start)
-      .width('100%')
-      .padding({ left: 18, right: 18, top: 15, bottom: 15 })
-      .backgroundColor(WAColor.paperHalf)
-      .borderRadius(WASize.cardRadius)
-      .border({ width: 1, color: WAColor.line, style: BorderStyle.Dashed, radius: WASize.cardRadius })
-    }
   }
 
   @Builder
@@ -658,43 +638,28 @@ export struct HomeView {
         .width('100%')
         .margin({ top: 7 })
 
-      Row({ space: 8 }) {
-        Button() {
-          Text('埋下一个')
-            .fontSize(WAFont.caption)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(WAColor.amberDeep)
-        }
-        .type(ButtonType.Normal)
-        .height(44)
-        .layoutWeight(1)
-        .borderRadius(WASize.cardRadiusSm)
-        .backgroundColor(WAColor.amberSoft)
-        .border({ width: 1, color: WAColor.amberBorder, radius: WASize.cardRadiusSm })
-        .onClick(() => {
-          this.onOpenBury();
-        })
-
-        Button() {
-          Text(explorableSurpriseCount(this.snapshot) > 0
-            ? '去寻宝 · ' + explorableSurpriseCount(this.snapshot) + ' 个在等你'
-            : '去寻宝')
-            .fontSize(WAFont.caption)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(WAColor.ink)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        }
-        .type(ButtonType.Normal)
-        .height(44)
-        .layoutWeight(1)
-        .borderRadius(WASize.cardRadiusSm)
-        .backgroundColor(WAColor.paper2)
-        .onClick(() => {
-          this.goSeek();
-        })
+      // 只留「去寻宝」一个按钮。
+      // 「埋下一个」在这里是冗余的：罗盘中心已经是「在此埋下」，
+      // 同一屏两个「埋」入口会让人以为其中一个有额外功能。
+      Button() {
+        Text(explorableSurpriseCount(this.snapshot) > 0
+          ? '去寻宝 · ' + explorableSurpriseCount(this.snapshot) + ' 个在等你'
+          : '去寻宝')
+          .fontSize(WAFont.caption)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(WAColor.ink)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
+      .type(ButtonType.Normal)
+      .height(44)
       .width('100%')
+      .borderRadius(WASize.cardRadiusSm)
+      .backgroundColor(WAColor.paper2)
+      .border({ width: 1, color: WAColor.line, radius: WASize.cardRadiusSm })
+      .onClick(() => {
+        this.goSeek();
+      })
       .margin({ top: 13 })
 
       Row({ space: 3 }) {
@@ -766,7 +731,7 @@ export struct HomeView {
           this.blindBoxCard()
 
           Column() {
-            this.lastSurpriseSection()
+            this.recentSection()
           }
           .margin({ top: 18 })
         }
@@ -775,11 +740,6 @@ export struct HomeView {
 
         Column({ space: 0 }) {
           this.statsRow()
-
-          Column() {
-            this.recentSection()
-          }
-          .margin({ top: 18 })
 
           Column() {
             this.surpriseHub()
@@ -811,11 +771,6 @@ export struct HomeView {
         this.recentSection()
       }
       .margin({ top: 22 })
-
-      Column() {
-        this.lastSurpriseSection()
-      }
-      .margin({ top: 20 })
 
       Column() {
         this.surpriseHub()

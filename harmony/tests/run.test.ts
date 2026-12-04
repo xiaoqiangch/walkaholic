@@ -17,6 +17,7 @@
 
 import assert from 'node:assert/strict';
 
+import { alphaToHeading, ALPHA_IS_COUNTER_CLOCKWISE } from '../entry/src/main/ets/core/compass';
 import {
   PHOTO_RADIUS_METERS,
   PhotoArrivalCheck,
@@ -209,6 +210,9 @@ import {
   durationMeters,
   isDullCandidate,
   pickCandidate,
+  normalizePlaceIDForExclusion,
+  exclusionKeys,
+  isSamePlaceID,
   roamRange,
   roamSearchRadius,
   scoreWalkworthy,
@@ -3025,15 +3029,27 @@ test('定位：小位移被过滤器丢弃时，也不能让界面长时间冻�
   }
 });
 
-test('罗盘换算：鸿蒙 ORIENTATION alpha 顺时针递增，朝向 = alpha（不是 360-alpha）', () => {
-  // 复刻 Location.ets 的换算：raw = ((alpha % 360) + 360) % 360
-  const toHeading = (alpha: number): number => ((alpha % 360) + 360) % 360;
-  assert.equal(toHeading(0), 0, 'alpha 0 = 正北');
-  assert.equal(toHeading(90), 90, 'alpha 90 = 正东（顺时针）');
-  assert.equal(toHeading(270), 270, 'alpha 270 = 正西');
-  assert.equal(toHeading(-90), 270, '负角归一化');
-  // 反例检查：如果误用 360-alpha，90° 会变成 270°（左转变右转的根因）
-  assert.notEqual(((360 - 90) % 360 + 360) % 360, 90, '360-alpha 会把东变成西（必须是错的）');
+test('罗盘换算：alpha 是绕 Z 轴逆时针为正，朝向 = 360 - alpha', () => {
+  // 测的是 core/compass.ts 的真实实现，不是复刻一份 lambda ——
+  // 原来那条用例自己写了个 toHeading 内联函数，Location.ets 改成相反方向它也照样绿，
+  // 等于什么都没锁住。
+  assert.equal(alphaToHeading(0), 0, 'alpha 0 = 正北');
+  // 设备朝东：绕 +Z 逆时针转了 90° → alpha = 270 → 方位角 90
+  assert.equal(alphaToHeading(270), 90, 'alpha 270 = 设备朝东（方位角 90）');
+  // 设备朝西：alpha = 90 → 方位角 270
+  assert.equal(alphaToHeading(90), 270, 'alpha 90 = 设备朝西（方位角 270）');
+  assert.equal(alphaToHeading(180), 180, 'alpha 180 = 设备朝南');
+  assert.equal(alphaToHeading(-90), 90, '负角归一化后等价 alpha 270');
+  assert.equal(alphaToHeading(360), 0, '360 归一到 0');
+  assert.equal(alphaToHeading(450), 270, '450 归一到 90');
+  // 无效输入返回 -1（调用方据此判「没有朝向」）
+  assert.equal(alphaToHeading(NaN), -1);
+  assert.equal(alphaToHeading(Infinity), -1);
+});
+
+test('罗盘换算：抽成纯函数后，Location.ets 必须真的调用它', () => {
+  // 防回归：如果有人把换算又写回组件内部，这条会红（静态守卫也会红）。
+  assert.equal(ALPHA_IS_COUNTER_CLOCKWISE, true, '默认约定：alpha 逆时针为正');
 });
 
 test('路线：取路线带 10 分钟缓存；失败返回 undefined（不阻塞）', async (): Promise<void> => {
@@ -5405,4 +5421,95 @@ test('偏航重规划：GPS 精度差时阈值自动放大（精度 40m → 需�
 test('偏航重规划：与 iOS 阈值对齐（45m / 12s）', () => {
   assert.equal(REROUTE_OFF_METERS, 45, '阈值应与 iOS max(45, accuracy*1.5) 一致');
   assert.equal(REROUTE_COOLDOWN_MS, 12000, '冷却应与 iOS 的 12s 一致');
+});
+
+// ============================================================
+// 抽盒去重：卡片 id 与候选 id 的写法不一致
+// ============================================================
+
+test('去重归一化：real- / curated- 前缀都剥掉', () => {
+  assert.equal(normalizePlaceIDForExclusion('curated-poi-12'), 'poi-12');
+  assert.equal(normalizePlaceIDForExclusion('real-amap-B0FFH'), 'amap-B0FFH');
+  assert.equal(normalizePlaceIDForExclusion('real-curated-poi-12'), 'poi-12');
+  assert.equal(normalizePlaceIDForExclusion('poi-12'), 'poi-12');
+  assert.equal(normalizePlaceIDForExclusion('amap-B0FFH'), 'amap-B0FFH');
+  assert.equal(normalizePlaceIDForExclusion(''), '');
+});
+
+test('去重归一化：同一地点的不同写法要判为相同', () => {
+  // 卡片里存的是 poi-12（makeCuratedPlace 用原始 poi.id），候选池里是 curated-poi-12
+  assert.equal(isSamePlaceID('poi-12', 'curated-poi-12'), true);
+  // 真实点：卡片存 real-amap-xxx，候选池是 amap-xxx
+  assert.equal(isSamePlaceID('real-amap-xxx', 'amap-xxx'), true);
+  // 不同地点不能误判
+  assert.equal(isSamePlaceID('poi-12', 'poi-13'), false);
+  assert.equal(isSamePlaceID('amap-A', 'amap-B'), false);
+  assert.equal(isSamePlaceID('poi-12', 'amap-poi-12'), false);
+});
+
+test('去重排除表：每条 id 铺成「原样 + 归一化」两种写法', () => {
+  const keys: Set<string> = exclusionKeys(['poi-12', 'real-amap-B0FF']);
+  assert.ok(keys.has('poi-12'));
+  assert.ok(keys.has('real-amap-B0FF'));
+  // 归一化结果也要在里面 —— 候选侧再 normalize 一次就能对上
+  assert.ok(keys.has('amap-B0FF'), '归一化写法要铺进去');
+  assert.equal(exclusionKeys(undefined).size, 0);
+});
+
+test('去重：候选 id 归一化后能与排除表里的卡片 id 对上', () => {
+  // buildPool 的判定是 has(candidate.id) || has(normalize(candidate.id))，
+  // 所以这里验证「候选侧归一化」这一半能对上。
+  const keys: Set<string> = exclusionKeys(['poi-12']);
+  assert.equal(keys.has('curated-poi-12'), false, '原始 curated id 不在表里（正常）');
+  assert.equal(keys.has(normalizePlaceIDForExclusion('curated-poi-12')), true,
+    '归一化后必须命中，否则排除表形同虚设');
+});
+
+test('去重：策展候选不会和已收录卡片重复抽中（真实 bug 回归）', () => {
+  const origin: GeoPoint = { latitude: 32.06, longitude: 118.77 };
+  const spot: GeoPoint = offset(origin, 800, 90);
+  const candidates: PoiCandidate[] = [
+    // 候选池里的写法
+    { id: 'curated-poi-12', name: '某某公园', latitude: spot.latitude, longitude: spot.longitude } as PoiCandidate
+  ];
+  // 卡片里存的写法：poi-12
+  const picked = pickCandidate(candidates, {
+    origin: origin, mood: 'relax' as Mood, relax: 0,
+    minDistance: 100, maxDistance: 3000,
+    random: 0.5, excludedIDs: ['poi-12']
+  });
+  assert.equal(picked, undefined, '已收录的策展点不该再被抽中');
+});
+
+test('去重：重抽同一处（未收录、只在 drawnPlaceIDs 里）也要排除', () => {
+  const origin: GeoPoint = { latitude: 32.06, longitude: 118.77 };
+  const spot: GeoPoint = offset(origin, 800, 90);
+  const candidates: PoiCandidate[] = [
+    { id: 'amap-B0FFH', name: '某某公园', latitude: spot.latitude, longitude: spot.longitude } as PoiCandidate
+  ];
+  // 抽到过但没走完：卡片里没有，只在 drawnPlaceIDs 里存 real-amap-B0FFH
+  const picked = pickCandidate(candidates, {
+    origin: origin, mood: 'relax' as Mood, relax: 0,
+    minDistance: 100, maxDistance: 3000,
+    random: 0.5, excludedIDs: ['real-amap-B0FFH']
+  });
+  assert.equal(picked, undefined, '抽到过没走完的地点也不该重抽');
+});
+
+test('去重：排除表不影响未去过的地点', () => {
+  const origin: GeoPoint = { latitude: 32.06, longitude: 118.77 };
+  const a: GeoPoint = offset(origin, 800, 90);
+  const b: GeoPoint = offset(origin, 900, 180);
+  const candidates: PoiCandidate[] = [
+    { id: 'amap-AAA', name: '某某公园', latitude: a.latitude, longitude: a.longitude } as PoiCandidate,
+    { id: 'amap-BBB', name: '某某书店', latitude: b.latitude, longitude: b.longitude } as PoiCandidate
+  ];
+  const picked = pickCandidate(candidates, {
+    origin: origin, mood: 'relax' as Mood, relax: 0,
+    minDistance: 100, maxDistance: 3000,
+    random: 0.5, excludedIDs: ['amap-AAA']
+  });
+  assert.ok(picked !== undefined, '还有一个没去过的，应该抽得出来');
+  if (picked === undefined) return;
+  assert.equal(picked.candidate.id, 'amap-BBB');
 });

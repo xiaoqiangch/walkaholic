@@ -1119,6 +1119,21 @@ function checkDirectionDial() {
     fail('方向罗盘', 'views/SetupSheet.ets 没把 exploreBearing 传给 prepareQuest');
   }
 
+  // C1. 朝向换算必须在 core/compass.ts 里（纯函数可单测），组件不许自己内联公式
+  const loc = etsText('components/Location.ets');
+  if (!loc.includes('alphaToHeading')) {
+    fail('方向罗盘', 'Location.ets 没走 alphaToHeading —— 内联换算改错了没人能测出来');
+  }
+  // 只抓代码形态（注释里说明公式是允许的）
+  if (loc.includes('((360 - alpha)') || loc.includes('(360 - alpha) % 360) + 360')) {
+    fail('方向罗盘', 'Location.ets 里又出现了内联的 360 - alpha 代码，换算必须集中在 core/compass.ts');
+  }
+  const compassCore = coreText('compass.ts');
+  expectIn('方向罗盘', 'core/compass.ts', compassCore, [
+    'export function alphaToHeading',
+    'ALPHA_IS_COUNTER_CLOCKWISE'
+  ]);
+
   // C2. 罗盘绑定传感器：手机转动时方向盘要跟着转
   if (!home.includes('CompassWatcher')) {
     fail('方向罗盘', 'HomeView 没接入 CompassWatcher（方向盘不会跟手机转）');

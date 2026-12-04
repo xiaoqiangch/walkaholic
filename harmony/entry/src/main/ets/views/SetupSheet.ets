@@ -255,12 +255,15 @@ export struct SetupSheet {
   }
 
   /** 已经收录过的地点 id（抽盒避开，与 iOS excluding 一致） */
+  /**
+   * 抽盒要排除的地点：已收录的卡片 + 抽到过但没走完的。
+   *
+   * 早先只取 `profile.cards`，而卡片必须「走到 + 拍照」才产生，
+   * 于是「抽到 → 觉得太远 → 重抽」完全不记录，同一个地方会反复被抽中。
+   * 现在统一走 store.excludedPlaceIDs()（内部已合并两处来源）。
+   */
   private collectedPlaceIDs(): string[] {
-    const list: string[] = [];
-    for (let i = 0; i < this.snapshot.profile.cards.length; i += 1) {
-      list.push(this.snapshot.profile.cards[i].placeID);
-    }
-    return list;
+    return getStore().excludedPlaceIDs();
   }
 
   /** 组装平台依赖（http / kv 由 Index 注入） */

@@ -504,6 +504,9 @@ export class WalkaholicStore implements WalkaholicStoreApi {
     this.revealSerialValue = serial(now + this.drawCounter);
     this.demoModeValue = false;
     this.routeValue = undefined;
+    // 抽中的那一刻就记进来：卡片要走到并拍照才产生，
+    // 而「抽到 → 觉得远 → 重抽」这条路同样不该再抽到同一个地方。
+    this.rememberDrawnPlace(place.id);
     this.persist(now);
 
     const result: DrawResult = {
@@ -511,6 +514,36 @@ export class WalkaholicStore implements WalkaholicStoreApi {
       session: cloneSession(session)
     };
     return result;
+  }
+
+  /**
+   * 已经抽到过、不该再抽到的地点 id。
+   *
+   * 两个来源合起来才完整：
+   * - `profile.cards`：已经走到并收录的（用户的回忆）
+   * - `extras.drawnPlaceIDs`：抽到过但没走完的（含重抽、半路放弃）
+   *
+   * 只取一边都会漏：只看卡片的话，重抽会反复撞同一家店。
+   */
+  excludedPlaceIDs(): string[] {
+    const list: string[] = [];
+    for (let i = 0; i < this.profile.cards.length; i += 1) {
+      list.push(this.profile.cards[i].placeID);
+    }
+    for (let i = 0; i < this.extras.drawnPlaceIDs.length; i += 1) {
+      list.push(this.extras.drawnPlaceIDs[i]);
+    }
+    return list;
+  }
+
+  /** 记下「这个地点抽到过」（幂等；上限 500 条，超出丢最旧的） */
+  private rememberDrawnPlace(placeID: string): void {
+    if (placeID.length === 0) return;
+    if (this.extras.drawnPlaceIDs.indexOf(placeID) >= 0) return;
+    this.extras.drawnPlaceIDs.push(placeID);
+    if (this.extras.drawnPlaceIDs.length > 500) {
+      this.extras.drawnPlaceIDs.shift();
+    }
   }
 
   /** 记录本次搜索的数据源状态（设置页 / 失败面板展示） */
@@ -560,6 +593,7 @@ export class WalkaholicStore implements WalkaholicStoreApi {
       feed: this.extras.feed.slice(),
       realPlaces: this.extras.realPlaces.slice(),
       consolationPaid: this.extras.consolationPaid.slice(),
+      drawnPlaceIDs: this.extras.drawnPlaceIDs.slice(),
       selectedScope: this.extras.selectedScope
     };
     if (this.extras.lastWalkAt !== undefined) copy.lastWalkAt = this.extras.lastWalkAt;
@@ -790,6 +824,7 @@ export class WalkaholicStore implements WalkaholicStoreApi {
       feed: [],
       realPlaces: [],
       consolationPaid: [],
+      drawnPlaceIDs: [],
       selectedScope: ExploreScope.Walk
     };
     this.profile = emptyProfile;
@@ -1546,6 +1581,7 @@ function emptyExtrasFor(): StoreExtras {
     feed: [],
     realPlaces: [],
     consolationPaid: [],
+    drawnPlaceIDs: [],
     selectedScope: ExploreScope.Walk
   };
   return extras;
