@@ -12,6 +12,16 @@ public protocol ProfilePersisting: Sendable {
     func loadProfile() -> Profile?
     func saveProfile(_ profile: Profile)
     func clear()
+    /// 抽到过（但可能没走完）的地点 id。单独存：
+    /// 塞进 `Profile` 会让旧存档因新字段解码失败，把用户进度清零。
+    func loadDrawnPlaceIDs() -> [String]
+    func saveDrawnPlaceIDs(_ ids: [String])
+}
+
+/// 默认实现：不支持追踪的实现（测试 fake）返回空、写入忽略。
+public extension ProfilePersisting {
+    func loadDrawnPlaceIDs() -> [String] { [] }
+    func saveDrawnPlaceIDs(_ ids: [String]) {}
 }
 
 /// 只活在内存里的存档：演示 / 截图模式用，绝不碰用户的真实进度。
@@ -24,9 +34,13 @@ public final class InMemoryProfileStore: ProfilePersisting, @unchecked Sendable 
         self.surprises = surprises
     }
 
+    private var drawn: [String] = []
+
     public func loadProfile() -> Profile? { profile }
     public func saveProfile(_ profile: Profile) { self.profile = profile }
-    public func clear() { profile = nil; surprises = [] }
+    public func clear() { profile = nil; surprises = []; drawn = [] }
+    public func loadDrawnPlaceIDs() -> [String] { drawn }
+    public func saveDrawnPlaceIDs(_ ids: [String]) { drawn = ids }
 
     public func loadSurprises() -> [BuriedSurprise] { surprises }
     public func saveSurprises(_ surprises: [BuriedSurprise]) { self.surprises = surprises }
@@ -61,10 +75,21 @@ public final class UserDefaultsProfileStore: ProfilePersisting, @unchecked Senda
         defaults.set(data, forKey: key)
     }
 
+    public func loadDrawnPlaceIDs() -> [String] {
+        defaults.stringArray(forKey: Self.drawnKey) ?? []
+    }
+
+    public func saveDrawnPlaceIDs(_ ids: [String]) {
+        defaults.set(ids, forKey: Self.drawnKey)
+    }
+
     public func clear() {
         defaults.removeObject(forKey: key)
         defaults.removeObject(forKey: surprisesKey)
+        defaults.removeObject(forKey: Self.drawnKey)
     }
+
+    private static let drawnKey = "walkaholic.drawnPlaces.v1"
 }
 
 // MARK: - 埋惊喜的持久化

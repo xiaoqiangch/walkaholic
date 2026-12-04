@@ -189,6 +189,36 @@ public final class WalkaholicStore {
     /// 最近一次寻惊喜的结果（UI 用来放结算动画）
     public var lastFind: SurpriseFindResult?
 
+    /// 抽到过的地点 id（含还没走到 / 中途放弃的）。
+    ///
+    /// 为什么不能只靠 `profile.cards`：卡片要「走到并拍照」才产生，
+    /// 于是「抽到 → 觉得太远 → 重抽」这条最常见的路径完全不记录，
+    /// 同一个地方会被反复抽中。抽中的那一刻就记下（见 `rememberDrawnPlace`）。
+    ///
+    /// 存在独立 key 而不是塞进 `Profile`：`Profile` 是 Codable 整包存盘，
+    /// 加字段会让旧存档解码失败、把用户进度清零。
+    public private(set) var drawnPlaceIDs: Set<String> = []
+
+    /// 拖去抽盒的排除表：已收录的卡片 + 抽到过但没走完的
+    public var excludedPlaceIDs: Set<String> {
+        profile.collectedPlaceIDs.union(drawnPlaceIDs)
+    }
+
+    /// 记下「这个地点抽到过」（幂等；只保留最近 500 条）
+    public func rememberDrawnPlace(_ placeID: String) {
+        guard !placeID.isEmpty, !drawnPlaceIDs.contains(placeID) else { return }
+        drawnPlaceIDs.insert(placeID)
+        drawnPlaceOrder.append(placeID)
+        while drawnPlaceOrder.count > Self.drawnLimit {
+            let dropped = drawnPlaceOrder.removeFirst()
+            drawnPlaceIDs.remove(dropped)
+        }
+        persistence.saveDrawnPlaceIDs(drawnPlaceOrder)
+    }
+
+    private var drawnPlaceOrder: [String] = []
+    private static let drawnLimit = 500
+
     private let persistence: ProfilePersisting
     /// 埋惊喜单独持久化（杀 App 不能丢）
     private let surprisePersistence: SurprisePersisting
@@ -225,6 +255,10 @@ public final class WalkaholicStore {
         if stored.isEmpty && !surprises.isEmpty {
             surprisePersistence.saveSurprises(surprises)
         }
+        // 抽过的地点：与 Profile 分开存，避免旧存档因新字段解码失败
+        let drawn = persistence.loadDrawnPlaceIDs()
+        self.drawnPlaceOrder = drawn
+        self.drawnPlaceIDs = Set(drawn)
     }
 
     /// 演示模式：只在**截图 / 走查**里用。
@@ -273,8 +307,10 @@ public final class WalkaholicStore {
         now: Date = Date(),
         origin: GeoPoint? = nil
     ) -> Place? {
-        // 已经收录过的地点不再出现：抽盒只从「没去过」的里面选。
-        let visited = Set(profile.cards.map(\.placeID))
+        // 已经收录过 + 已经抽到过的地点都不再出现：抽盒只从「没去过」的里面选。
+        // 只取 profile.cards 会漏掉「抽到 → 觉得太远 → 重抽」这条路，
+        // 那正是同一个地方被反复抽中的原因。
+        let visited = excludedPlaceIDs
         // 候选池 = 真实地点目录（后台策展 + 运行时抓到的）。
         // 空目录时直接返回 nil，由调用方给「明确失败面板」，绝不用虚构地点填充。
         let engine = BlindBoxEngine(recentPlaceIDs: visited)
@@ -292,6 +328,7 @@ public final class WalkaholicStore {
             target = GeoMath.offset(from: resolvedOrigin, meters: Double(draw.startMeters), bearingDegrees: degrees)
         }
 
+        rememberDrawnPlace(draw.place.id)
         let session = QuestSession(
             placeID: draw.place.id,
             startedAt: now,

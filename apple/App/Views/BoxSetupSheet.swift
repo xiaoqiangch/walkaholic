@@ -448,7 +448,7 @@ struct BoxSetupSheet: View {
             await AdminPOIService.shared.prepare()
             if !skipCurated, let curated = AdminPOIService.shared.pickCuratedPlace(
                 origin: origin, mood: mood, startMeters: startMeters, seed: seed,
-                excluding: store.profile.collectedPlaceIDs,
+                excluding: store.excludedPlaceIDs,
                 scope: scope,
                 moment: moment
             ) {
@@ -487,7 +487,7 @@ struct BoxSetupSheet: View {
                     startMeters: startMeters,
                     relax: config.relax,
                     seed: seed &+ UInt64(tier),
-                    excluding: store.profile.collectedPlaceIDs,
+                    excluding: store.excludedPlaceIDs,
                     scope: scope,
                     moment: moment
                 ) {
@@ -602,6 +602,9 @@ struct BoxSetupSheet: View {
         )
         store.session = session
         store.currentPlace = place
+        // 抽中的那一刻就记下：卡片要走到并拍照才产生，
+        // 而「抽到 → 觉得远 → 重抽」同样不该再抽到同一个地方。
+        store.rememberDrawnPlace(place.id)
         _ = store.updateLocation(distanceMeters: Double(total), bearingDegrees: bearing)
     }
 

@@ -28,6 +28,30 @@ public struct POISourceReport: Codable, Hashable, Sendable, Identifiable {
 
 public enum POISelection {
 
+    // MARK: - 排除表归一化（「开过的盲盒又被抽中」的根因）
+
+    /// 把卡片里存的 placeID 归一成「数据源原始 id」，用于判断是否已经去过。
+    ///
+    /// 为什么需要这层翻译：
+    /// 同一家店在不同层用的是不同 id ——
+    /// - 候选池：多数据源是 `amap-xxx` / `baidu-xxx` / `osm-node-xxx` / `wiki-xxx`
+    /// - `Place.id`（也就是 `PlaceCard.placeID`）：真实点是 `real-` + 候选 id
+    ///
+    /// 于是 `excludedIDs.contains(candidate.id)` 永远为 false，排除表形同虚设，
+    /// 同一个地方会被反复抽中。这里把两边都归一到原始 id 再比较。
+    public static func normalizePlaceID(_ id: String) -> String {
+        if id.hasPrefix("real-") { return String(id.dropFirst("real-".count)) }
+        if id.hasPrefix("curated-") { return String(id.dropFirst("curated-".count)) }
+        return id
+    }
+
+    /// 排除表铺开成「原样 + 归一化」两种写法，方便 O(1) 判断
+    public static func exclusionKeys(_ ids: Set<String>) -> Set<String> {
+        var keys = ids
+        for id in ids { keys.insert(normalizePlaceID(id)) }
+        return keys
+    }
+
     // MARK: 三档放宽（parity.md §2）
 
     public struct Tier: Sendable {
@@ -220,10 +244,13 @@ public enum POISelection {
             ? roamRange(relax: relax)
             : distanceRange(startMeters: startMeters, relax: relax)
         var pool: [(candidate: POICandidate, weight: Double)] = []
+        // 排除表按「两边都归一化」比较：卡片里是 real-xxx，候选池是 xxx。
+        let excluded = exclusionKeys(excludedIDs)
 
         for candidate in candidates {
-            // 已经探索过的点不再抽（真实 POI 的 id 是稳定的，能跨会话去重）
-            guard !excludedIDs.contains(candidate.id) else { continue }
+            // 已经探索过的点不再抽（先归一化，否则永远匹配不上）
+            guard !excluded.contains(candidate.id),
+                  !excluded.contains(normalizePlaceID(candidate.id)) else { continue }
             let worth = scoreWalkworthy(name: candidate.name)
             guard worth.ok else { continue }
             let distance = GeoMath.distance(from: origin, to: candidate.coordinate)
