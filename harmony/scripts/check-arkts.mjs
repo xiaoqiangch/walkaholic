@@ -441,7 +441,8 @@ function checkParity() {
     '#5B6CFF',
     'CHEVRON_SPACING_METERS: number = 55',
     'OFF_ROUTE_THRESHOLD_METERS: number = 18',
-    'FOG_HIDE_REMAINING_METERS: number = 60',
+    // 整段隐藏已关闭（用户反馈：快到目的地藏路会找不到地方）
+    'FOG_HIDE_REMAINING_METERS: number = 0',
     'NEARBY_COPY'
   ]);
 
@@ -1239,6 +1240,15 @@ function checkReroute() {
   // 每次定位都要判：onGeoPoint 里必须调用
   if (!journey.includes('this.handleEvents(events);\n    this.maybeReroute(point);')) {
     fail('偏航重规划', 'JourneyView.onGeoPoint 没有在每次定位后调用 maybeReroute');
+  }
+
+  // 路线必须一直显示到接近终点（用户反馈：藏了人在附近也找不到地方）
+  const fogCore = coreText('fog.ts');
+  if (!fogCore.includes('FOG_HIDE_REMAINING_METERS: number = 0')) {
+    fail('偏航重规划', 'core/fog.ts 又打开了「剩余<60m 整段隐藏」—— 用户在目的地附近会找不到地方');
+  }
+  if (!fogCore.includes('FOG_AHEAD_MARGIN: number = 10')) {
+    fail('偏航重规划', 'core/fog.ts 的 FOG_AHEAD_MARGIN 不是 10（路线前端留白过大，最后一段没指引）');
   }
 
   const index = etsText('pages/Index.ets');

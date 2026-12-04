@@ -144,7 +144,11 @@ public struct FogFrame: Hashable, Sendable {
     public static let behindMeters: Double = 140
     public static let fadeMeters: Double = 46
     public static let chevronSpacing: Double = 55
-    public static let hideBelowMeters: Double = 60
+    /// 整段隐藏的剩余距离阈值。**已关闭（= 0）**。
+    /// 用户反馈：定位本身不准，快到目的地把路线整段藏掉，人站在附近也找不到地方。
+    public static let hideBelowMeters: Double = 0
+    /// 路线前端留多少米不画（不露终点精确位置）
+    public static let aheadMarginMeters: Double = 10
     public static let deviationMeters: Double = 18
 
     public let ahead: Double
@@ -160,14 +164,14 @@ public struct FogFrame: Hashable, Sendable {
     public let chevrons: [FogChevron]
     public let isHidden: Bool
 
-    /// 剩余 < 60m 时返回 isHidden=true 的空 frame（只显示「就在附近」），不画任何路径
+    /// 只剩几何异常（无可见段）时才返回 isHidden；不再按剩余距离藏路（userId 反馈找不到地方）
     /// upBearing：地图「朝上」的方向。传设备朝向（罗盘）时，转身地图会跟着转；
     /// 不传则退回路线行进方向（旧行为）。
     public static func make(route: WalkingRoute, here: GeoPoint, upBearing: Double? = nil) -> FogFrame? {
         guard route.points.count >= 2 else { return nil }
         let progress = RouteMath.progress(route: route, here: here)
         let up = upBearing ?? progress.bearing
-        if progress.remaining < hideBelowMeters || progress.remaining <= 25 {
+        if hideBelowMeters > 0 && progress.remaining < hideBelowMeters {
             return FogFrame(
                 ahead: 0, behind: 0, bearing: up, walkBearing: progress.bearing, walked: progress.walked,
                 routeRemaining: progress.remaining, userLateral: 0,
@@ -175,7 +179,8 @@ public struct FogFrame: Hashable, Sendable {
             )
         }
 
-        let ahead = max(0, min(aheadMeters, progress.remaining - 25))
+        // 前端留白 10m（原 25m）：配合「剩余<60m 全隐藏」会导致最后 60m 完全没方向指引
+        let ahead = max(0, min(aheadMeters, progress.remaining - aheadMarginMeters))
         let behind = max(0, min(behindMeters, progress.walked - 5))
         if ahead <= 0 {
             return FogFrame(

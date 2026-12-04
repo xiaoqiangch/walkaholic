@@ -7,13 +7,13 @@
  *
  * 规格（三端一致）：
  * - 朝向：行进方向朝上（heading-up）
- * - 前方可见 min(260, 剩余-25) 米；后方可见 min(140, 已走-5) 米
+ * - 前方可见 min(260, 剩余-10) 米；后方可见 min(140, 已走-5) 米
  * - 两端各 46 米渐隐（按 3 米插值逐段降透明度）
  * - 已走部分冷灰蓝 #AEB8D6 / 线宽 7；前方靛蓝 #5B6CFF / 线宽 9
  * - 每 55 米一个行进箭头
  * - 「你」白底琥珀圈 + 深色三角；偏离超过定位误差门槛才画红色虚线
  * - 右下角指北针（指针按 -bearing 旋转）
- * - 剩余 < 60 米：整段隐藏，只显示「就在附近 · 抬头看看周围」
+ * - 路线一直显示到离终点 10 米处（不再「剩余<60m 整段隐藏」，用户反馈那样找不到地方）
  * - 绝对不画终点、不画街道名
  */
 
@@ -27,7 +27,12 @@ import { distance, normalizeSignedDegrees } from './geo';
 /** 前方可见上限（米） */
 export const FOG_AHEAD_MAX: number = 260;
 /** 前方留白：永远比剩余里程短 25 米，保证看不见终点 */
-export const FOG_AHEAD_MARGIN: number = 25;
+/**
+ * 路线前端留多少米不画（不露终点精确位置）。
+ * 原来 25 米：配合「剩余<60m 全隐藏」会导致最后 60 米完全没有方向指引。
+ * 现在 10 米：走到 10 米内基本已经看得见，既不至于找不到，也不精准到「指着门牌」。
+ */
+export const FOG_AHEAD_MARGIN: number = 10;
 /** 后方可见上限（米） */
 export const FOG_BEHIND_MAX: number = 140;
 /** 后方留白 */
@@ -60,8 +65,14 @@ export const OFF_ROUTE_HYSTERESIS_METERS: number = 4;
 /** GPS uncertainty may widen the off-route threshold, but never beyond 45m. */
 export const OFF_ROUTE_MAX_THRESHOLD_METERS: number = 45;
 
-/** 剩余多少米时整段隐藏（保密 + 不再需要导航） */
-export const FOG_HIDE_REMAINING_METERS: number = 60;
+/**
+ * 剩余多少米时整段隐藏。
+ *
+ * **已关闭（= 0）**。用户明确反馈：定位本身不准，快到目的地时把路线整段藏掉，
+ * 人站在附近也还是找不到地方 —— 保密不值得用「找不到」来换。
+ * 现在路线一直画到离终点 FOG_AHEAD_MARGIN 米处，方向感不断。
+ */
+export const FOG_HIDE_REMAINING_METERS: number = 0;
 
 /** 偏离提示文案 */
 export const OFF_ROUTE_COLOR: string = '#FA2A2D';
@@ -295,7 +306,7 @@ export interface FogWindow {
 
 /**
  * 按规格计算迷雾窗口。
- * 前方 = min(260, 剩余-25)；后方 = min(140, 已走-5)。
+ * 前方 = min(260, 剩余-10)；后方 = min(140, 已走-5)。
  * 负数夹到 0（刚出发时后方为 0）。
  */
 export function fogWindow(walked: number, total: number): FogWindow {
@@ -316,7 +327,8 @@ export function fogWindow(walked: number, total: number): FogWindow {
     fade: FOG_FADE_METERS,
     step: FOG_STEP_METERS,
     remaining: remaining,
-    hidden: remaining < FOG_HIDE_REMAINING_METERS
+    // FOG_HIDE_REMAINING_METERS 已置 0（关闭整段隐藏），这里的比较自然永远为 false
+    hidden: FOG_HIDE_REMAINING_METERS > 0 && remaining < FOG_HIDE_REMAINING_METERS
   };
   return window;
 }

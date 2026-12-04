@@ -9,7 +9,7 @@
  * - 一条带白色描边的蓝色路线，越远越淡，在画布上缘化开（没有「线的尽头」）
  * - 「你」= 蓝点 + 朝向扇形，钉在画面偏下 72% 处（地图跟着人走）
  * - 左上保密标签、右上指北针、右下「正北 / 随动」两档切换、左下比例尺
- * - 剩余 < 60m 整段隐藏，只留「路线到这里为止」
+ * - 路线一直显示到离终点 10m（不再整段隐藏：那样人在附近也找不到）
  * - **绝不画终点、绝不画街道名**
  */
 
@@ -126,7 +126,8 @@ export struct WaFogPath {
     // ---------- 0. 底图（街区网格 + 距离圆环，随地图朝向旋转） ----------
     this.drawBackdrop(ctx, w, h, geometry.compassRotation);
 
-    // 剩余 < 60m：整段不画（不露终点）
+    // 只有几何异常（没有任何可见段）才退化成「就在附近」光点。
+    // 不再按剩余距离藏路：用户反馈定位不准时那样会找不到地方。
     if (geometry.hidden || geometry.segments.length === 0) {
       this.drawNearbyMark(ctx, w, h);
       return;
@@ -519,22 +520,9 @@ export struct WaFogPath {
       .width('100%')
       .height('100%')
 
-      // 剩余 < 60m 的居中提示（Canvas 里画中文字体不可靠，用组件叠）
-      if (this.geometry.hidden) {
-        Column({ space: 4 }) {
-          Text('路线到这里为止')
-            .fontSize(WAFont.titleSm)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(WAColor.ink)
-          Text('剩下的路，用眼睛找')
-            .fontSize(WAFont.caption)
-            .fontColor(WAColor.ink3)
-        }
-        // 光点在 55%，文案压到 74%：再高就会盖住光晕（实测 66% 正好压上圆环边缘）
-        .position({ x: 0, y: this.viewHeight * 0.74 })
-        .width('100%')
-        .alignItems(HorizontalAlign.Center)
-      }
+      // 整段隐藏已关闭（见 core/fog.ts FOG_HIDE_REMAINING_METERS = 0）：
+      // 用户反馈「快到目的地不显示路线就找不到地方」，所以只剩「就在附近」的
+      // 几何兜底（路线点异常时），不再主动藏路。
     }
     .width('100%')
     .height(this.viewHeight)

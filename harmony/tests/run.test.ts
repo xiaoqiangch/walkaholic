@@ -275,6 +275,7 @@ import {
   FOG_AHEAD_MAX,
   FOG_BEHIND_MAX,
   FOG_FADE_METERS,
+  FOG_AHEAD_MARGIN,
   FOG_HIDE_REMAINING_METERS,
   NEARBY_COPY,
   RouteLine,
@@ -2261,10 +2262,10 @@ test('迷雾：累计距离表与沿线取点', (): void => {
   assert.ok(Math.abs(tail.latitude - (31.2304 + 0.0027)) < 0.00001, '越界夹到终点');
 });
 
-test('迷雾：窗口参数 min(260, 剩余-25) / min(140, 已走-5) / 剩余<60 隐藏', (): void => {
+test('迷雾：窗口参数 min(260, 剩余-10) / min(140, 已走-5) / 不再按距离隐藏', (): void => {
   const w = fogWindow(100, 300);
   assert.equal(w.remaining, 200);
-  assert.equal(w.ahead, Math.min(FOG_AHEAD_MAX, 200 - 25));
+  assert.equal(w.ahead, Math.min(FOG_AHEAD_MAX, 200 - FOG_AHEAD_MARGIN));
   assert.equal(w.behind, Math.min(FOG_BEHIND_MAX, 100 - 5));
   assert.equal(w.startS, 100 - w.behind);
   assert.equal(w.endS, 100 + w.ahead);
@@ -2280,13 +2281,13 @@ test('迷雾：窗口参数 min(260, 剩余-25) / min(140, 已走-5) / 剩余<60
   const start = fogWindow(0, 300);
   assert.equal(start.behind, 0, '刚出发后方不显示');
 
-  // 剩余 < 60 → 整段隐藏
+  // 整段隐藏已关闭（用户反馈：快到目的地藏掉路线就找不到地方）
+  assert.equal(FOG_HIDE_REMAINING_METERS, 0, '整段隐藏必须关闭');
   const near = fogWindow(290, 300);
   assert.equal(near.remaining, 10);
-  assert.equal(near.hidden, true, '剩余 < 60m 必须隐藏');
-  assert.equal(fogWindow(241, 300).hidden, true, '剩余 59 也隐藏');
-  assert.equal(fogWindow(240, 300).hidden, false, '剩余 60 不隐藏');
-  assert.equal(FOG_HIDE_REMAINING_METERS, 60);
+  assert.equal(near.hidden, false, '剩余 10m 也不能隐藏路线');
+  assert.equal(fogWindow(241, 300).hidden, false, '剩余 59 不隐藏');
+  assert.equal(fogWindow(299, 300).hidden, false, '剩余 1 也不隐藏');
 });
 
 test('迷雾：沿线投影（walked / offRoute / bearing / lateral）', (): void => {
@@ -2376,15 +2377,24 @@ test('迷雾：「你」始终钉在固定位置，左右偏移时是地图在�
   assert.ok(minX < layout.centerX - 10, '路径应整体偏到左侧，实测最左 ' + minX.toFixed(1));
 });
 
-test('迷雾：剩余 < 60m 时不画任何路径（不露终点）', (): void => {
+test('迷雾：剩余 20m 时仍然画路线（不再整段隐藏）', (): void => {
   const line = straightRoute();
   const cumulative = buildCumulative(line)!;
   const here = pointAlongPath(cumulative, cumulative.total - 20);
   const geometry = fogGeometry(line, here, defaultLayout(320, 196));
-  assert.equal(geometry.hidden, true);
-  assert.equal(geometry.segments.length, 0, '不能画任何路径');
-  assert.equal(geometry.chevrons.length, 0);
-  assert.equal(geometry.caption, NEARBY_COPY);
+  assert.equal(geometry.hidden, false, '不该隐藏：藏了人在附近也找不到');
+  assert.ok(geometry.segments.length > 0, '剩余 20m 必须还画得出路径');
+});
+
+test('迷雾：路线一直画到离终点 10m 处（不再是 25m）', (): void => {
+  assert.equal(FOG_AHEAD_MARGIN, 10, '前端留白应与实现一致');
+  const line = straightRoute();
+  const cumulative = buildCumulative(line)!;
+  // 剩余 30m：可见前方应是 30-10=20m，而不是 30-25=5m
+  const here = pointAlongPath(cumulative, cumulative.total - 30);
+  const geometry = fogGeometry(line, here, defaultLayout(320, 196));
+  assert.ok(geometry.aheadMeters >= 18 && geometry.aheadMeters <= 22,
+    '剩余 30m 时前方可见约 20m，实测 ' + geometry.aheadMeters.toFixed(1));
 });
 
 test('迷雾：偏离 > 18m 才提示，且带滞回', (): void => {
