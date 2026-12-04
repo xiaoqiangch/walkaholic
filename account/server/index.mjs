@@ -43,7 +43,8 @@ import {
   createSurprise,
   listNearby,
   listMine,
-  claimSurprise
+  claimSurprise,
+  surprisePhotoForViewer
 } from './surprises.mjs';
 import {
   publicHuaweiConfig,
@@ -85,7 +86,7 @@ const SERVER_DIR = path.dirname(__filename);
 const ACCOUNT_DIR = path.dirname(SERVER_DIR);
 const DEFAULT_DATA_DIR = path.join(ACCOUNT_DIR, 'data');
 const DEFAULT_PORT = 8803;
-const MAX_BODY_BYTES = 1024 * 1024; // 请求体硬上限 1MB
+const MAX_BODY_BYTES = 4 * 1024 * 1024; // 请求体硬上限 4MB（惊喜照片 data URL 最大 640KB，留足 JSON 余量）
 const MAX_PROFILE_BYTES = 256 * 1024; // profile 整包上限 256KB（契约）
 const MAX_PLACE_PHOTO_BYTES = 600 * 1024; // 到达照片上限 600KB（客户端压到 ~150KB）
 const USERNAME_PATTERN = /^[A-Za-z0-9_\u4e00-\u9fff]{3,24}$/;
@@ -887,14 +888,28 @@ export function createServer(options = {}) {
       return;
     }
 
+    // 取作者原图：必须先认领（也就是已经到点拍完），ADR-007「先拍后看」不被破坏。
+    const surprisePhotoMatch = pathname.match(/^\/api\/surprises\/([^/]+)\/photo$/);
+    if (surprisePhotoMatch && method === 'GET') {
+      let current = null;
+      try { current = requireUser(req); } catch (_) { current = null; }
+      const id = decodeURIComponent(surprisePhotoMatch[1]);
+      sendJson(req, res, 200, surprisePhotoForViewer(store, current ? current.user : null, id));
+      return;
+    }
+
     if (pathname.startsWith('/api/surprises/') && pathname.endsWith('/find') && method === 'POST') {
       const current = requireUser(req);
       const id = decodeURIComponent(pathname.slice('/api/surprises/'.length, -'/find'.length));
+      const body = await readBody(req);
       // 先取出惊喜（结算需要 authorId / createdAt），再认领
       const surpriseRow = store.getSurprise(id);
-      claimSurprise(store, current.user, id, now);
+      // 寻者照片的 dHash：带上就能在服务端做真判定（不带则只认领，用于老客户端）
+      const photoHash = typeof body.photoHash === 'string' ? body.photoHash : '';
+      const claim = claimSurprise(store, current.user, id, now, photoHash);
       let economy = null;
-      if (surpriseRow) {
+      // 只有真的「找到了」（达标/无哈希的兼容路径）才结算，不达标不扣不发
+      if (surpriseRow && claim.passed !== false) {
         const finderIp = clientIP(req, trustProxy);
         economy = settleFind(store, {
           surprise: {
@@ -909,7 +924,14 @@ export function createServer(options = {}) {
           firstFind: true
         }, now());
       }
-      sendJson(req, res, 200, { ok: true, id, economy });
+      sendJson(req, res, 200, {
+        ok: true,
+        id,
+        passed: claim.passed !== false,
+        score: claim.score === undefined ? null : claim.score,
+        authorPhoto: claim.authorPhoto === undefined ? null : claim.authorPhoto,
+        economy
+      });
       return;
     }
 

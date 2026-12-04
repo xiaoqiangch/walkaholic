@@ -19,6 +19,7 @@ import { WaAccountPanel } from '../components/AccountPanel';
 import { WaDataSourcePanel } from '../components/DataSourcePanel';
 import { WaSeekPanel } from '../components/SeekPanel';
 import { BurySurprisePanel } from '../components/BurySurprisePanel';
+import { compressedPhotoDataURL } from '../components/PhotoPick';
 import { SurprisesPanel } from '../components/SurprisesPanel';
 import { CityMapView } from '../views/CityMapView';
 import { TerritoryShareCard } from '../components/TerritoryShareCard';
@@ -113,6 +114,8 @@ struct Index {
   @State private seekIsRemote: boolean = false;
   /** 附近兴趣点检索中（避免重复请求） */
   private nearbyLoading: boolean = false;
+  /** 惊喜远端同步进行中（图鉴切页 / 冷启动都可能触发，避免并发重复请求） */
+  private surprisesSyncing: boolean = false;
   /** 上次附近检索的位置（偏差 300m 以上才重查） */
   private nearbyAnchor: GeoPoint | undefined = undefined;
   /** 疆域分享卡：统计与爵位的 JSON 快照（打开时算一次，避免面板里反复算） */
@@ -213,8 +216,33 @@ struct Index {
    */
   private async syncSurprises(): Promise<void> {
     if (this.kv === undefined) return;
+    if (this.surprisesSyncing) return;
+    this.surprisesSyncing = true;
+    try {
+      await this.syncSurprisesInner();
+    } finally {
+      this.surprisesSyncing = false;
+    }
+  }
+
+  private async syncSurprisesInner(): Promise<void> {
     const config: AccountConfig = this.accountConfig();
-    const origin: GeoPointType | undefined = this.currentFixOrUndefined();
+    // 没有定位就主动取一次：图鉴不该要求用户先抽盒才能看到「附近的惊喜」
+    let origin: GeoPointType | undefined = this.currentFixOrUndefined();
+    if (origin === undefined) {
+      try {
+        const context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+        const granted: boolean = await requestLocationPermission(context);
+        if (granted) {
+          const fix: GeoPointType = await getCurrentLocationOnce(8000);
+          getStore().setLastKnownOrigin(fix);
+          getStore().setDemoMode(false);
+          origin = fix;
+        }
+      } catch (err) {
+        origin = undefined;
+      }
+    }
     if (origin !== undefined) {
       const result = await fetchNearbySurprises(this.http, config, this.kv, origin, 5000);
       if (result.ok && result.surprises.length > 0) {
@@ -225,7 +253,9 @@ struct Index {
     // 补传本机埋下的
     const pending: BuriedSurprise[] = getStore().pendingUploadSurprises();
     for (let i = 0; i < pending.length; i += 1) {
-      const ok = await uploadSurprise(this.http, config, this.kv, pending[i]);
+      // 照片必须一起补传：只传元数据的话，别人寻到后没有原图可看
+      const photoDataUrl: string = await compressedPhotoDataURL(pending[i].photoUri);
+      const ok = await uploadSurprise(this.http, config, this.kv, pending[i], photoDataUrl);
       if (ok) getStore().markSurpriseUploaded(pending[i].id);
     }
     // 回执
@@ -259,8 +289,12 @@ struct Index {
     }
     if (target === undefined) return;
     const config: AccountConfig = this.accountConfig();
-    const ok = await uploadSurprise(this.http, config, this.kv, target);
+    // 以前这里没传照片：服务端只能存下没有原图的惊喜，
+    // 寻者拍完永远看不到作者那张图。现在压缩到预算内再上传。
+    const photoDataUrl: string = await compressedPhotoDataURL(target.photoUri);
+    const ok = await uploadSurprise(this.http, config, this.kv, target, photoDataUrl);
     if (ok) getStore().markSurpriseUploaded(surpriseID);
+    this.refresh();
   }
 
   /** 任何 store 状态变化后调用：让四个 Tab 页重读 snapshot */
@@ -793,6 +827,9 @@ struct Index {
       this.refresh();
       if (index === TAB_CARDS) {
         this.loadNearbyPlaces();
+        // 进图鉴就补一次「附近别人埋的惊喜」：冷启动时定位往往还没到，
+        // 只在 initStore 之后同步一次的话，用户会一直看到「附近没有惊喜」。
+        this.syncSurprises();
       }
     })
     .width('100%')

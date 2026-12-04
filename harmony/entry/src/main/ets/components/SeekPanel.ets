@@ -18,7 +18,7 @@ import { BuriedSurprise, GeoPoint, PHOTO_PASS_THRESHOLD, SurpriseFindResult } fr
 import { demoSimilarity, similarity, verdict } from '../core/surprise';
 import { getStore } from '../core/store';
 import { AccountConfig, isLoggedIn, readAccountConfig } from '../core/account';
-import { claimSurprise } from '../core/surpriseRemote';
+import { claimSurprise, claimSurpriseRemote, RemoteClaimOutcome } from '../core/surpriseRemote';
 import { HttpClient } from '../core/http';
 import { KeyValueStore } from '../core/contract';
 import { PickedPhoto, pickAndAdoptPhoto, readPhotoAsBase64, takeAndAdoptPhoto } from './PhotoPick';
@@ -87,6 +87,8 @@ export struct WaSeekPanel {
   @State private gpsFailHowto: string = '';
   @State private resultDemo: boolean = false;
   @State private resultXP: number = 0;
+  /** 服务端回传的作者原图（远端惊喜拍完之后才有；data URL） */
+  @State private authorPhotoUri: string = '';
 
   aboutToAppear(): void {
     this.recompute();
@@ -200,13 +202,53 @@ export struct WaSeekPanel {
   }
 
   private compare(picked: PickedPhoto): void {
+    // 远端惊喜（别人埋的）本机没有作者像素：必须让服务端用作者原图判定，
+    // 否则算出来的是演示值，会把「没找到」当「找到」。
+    if (this.isRemote && this.http !== undefined && this.kv !== undefined) {
+      this.compareRemote(picked);
+      return;
+    }
+    this.compareLocal(picked);
+  }
+
+  private compareLocal(picked: PickedPhoto): void {
     // 作者哈希由 store 提供（UI 不直接读惊喜的哈希字段，避免剧透字段外流）
     const authorHash: string = getStore().surprisePhotoHash(this.surpriseID);
     const hasAuthorHash: boolean = authorHash.length > 0 && authorHash !== '0000000000000000';
     const score: number = hasAuthorHash
       ? similarity(authorHash, picked.hash)
       : demoSimilarity(picked.hash);
-    const passed: boolean = score >= PHOTO_PASS_THRESHOLD;
+    this.settle(picked, score, !hasAuthorHash);
+  }
+
+  /** 远端：把寻者照片的 dHash 交给服务端，用作者原图算真相似度 */
+  private async compareRemote(picked: PickedPhoto): Promise<void> {
+    if (this.http === undefined || this.kv === undefined) {
+      this.compareLocal(picked);
+      return;
+    }
+    const config = readAccountConfig(this.kv);
+    const outcome = await claimSurpriseRemote(this.http, config, this.kv, this.surpriseID, picked.hash);
+    if (outcome === undefined) {
+      // 服务端没给出结论（未登录 / 网络不通）：如实说明，不假装找到
+      this.resultScore = 0;
+      this.resultPassed = false;
+      this.resultDemo = true;
+      this.resultVerdict = '没能连上服务器确认，这次先不算。连上网络后再来一次。';
+      this.resultXP = 0;
+      this.onChanged();
+      return;
+    }
+    // 服务端回传了作者原图：落到本机，对比页才有真图（先拍后看仍然成立）
+    if (outcome.authorPhoto !== undefined && outcome.authorPhoto.length > 0) {
+      this.authorPhotoUri = outcome.authorPhoto;
+    }
+    const score: number = outcome.score === undefined ? 0.5 : outcome.score;
+    this.settle(picked, score, outcome.score === undefined, outcome.passed);
+  }
+
+  private settle(picked: PickedPhoto, score: number, isDemo: boolean, serverPassed?: boolean): void {
+    const passed: boolean = serverPassed === undefined ? score >= PHOTO_PASS_THRESHOLD : serverPassed;
 
     let xp: number = 0;
     try {
@@ -226,15 +268,10 @@ export struct WaSeekPanel {
 
     this.resultScore = score;
     this.resultPassed = passed;
-    this.resultDemo = !hasAuthorHash;
+    this.resultDemo = isDemo;
     this.resultVerdict = verdict(score);
     this.resultXP = xp;
     this.onChanged();
-
-    // 远端惊喜达标：通知服务端认领（失败只提示「被抢先」，不打扰）
-    if (passed && this.isRemote && this.http !== undefined && this.kv !== undefined) {
-      this.claimRemote();
-    }
   }
 
   private async claimRemote(): Promise<void> {

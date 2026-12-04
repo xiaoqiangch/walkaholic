@@ -261,9 +261,16 @@ GET /api/auth/providers
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
 | GET | `/api/surprises?lat&lon&radius` | 可选 | 附近待寻惊喜（登录后自动排除自己埋的），只回 id / emoji / 区域 / 线索 / 半径 / 距离 |
-| POST | `/api/surprises` | 登录或 `X-WA-Device` | 埋下一个（照片以 data URL 上传，超 220KB 只保留哈希） |
+| POST | `/api/surprises` | 登录或 `X-WA-Device` | 埋下一个。照片以 data URL 上传，上限 **640KB**；超限 / 格式不合法**明确报错**（`PHOTO_TOO_LARGE` 413 / `BAD_PHOTO` 400），**绝不静默丢弃**。回执带 `hasPhoto` 说明照片是否真的存下来了 |
 | GET | `/api/surprises/mine` | 登录或 `X-WA-Device` | **我埋的**：状态 / 寻者名 / 找到时间 —— 作者侧「回执」的数据源 |
-| POST | `/api/surprises/:id/find` | 登录 | 认领（先到先得；不能找自己埋的） |
+| POST | `/api/surprises/:id/find` | 登录 | 认领。body 可带 `photoHash`（寻者照片的 16 位十六进制 dHash）：带上就用作者原图做**真判定**，回 `{ passed, score, authorPhoto }`；不达标不认领（`passed: false`），原图照样回传（用户已经拍过了） |
+| GET | `/api/surprises/:id/photo` | 必须登录 | 取作者原图。**只有已认领（或作者本人）才给**，未找到前 403 `NOT_FOUND_YET` —— ADR-007「先拍后看」不被破坏 |
+
+照片相关约定（2026-12 修复「照片没上传」）：
+
+- 上限 640KB（data URL 字符数），并同时放宽请求体上限到 4MB，保证超限时能返回业务错误码而不是直接断连接。
+- 服务端不再「超限就只保留哈希」：那是旧行为，会让客户端误以为上传成功、再也不重试。
+- 三种客户端统一策略：长边 1024 / 质量 0.7 起，按字节预算循环降质缩尺寸，保证落在上限内。
 
 `GET /api/surprises/mine` 的鉴权规则：
 

@@ -46,6 +46,8 @@ struct SeekSurpriseView: View {
 
     @State private var toasts: [WAToast] = []
     @State private var passedGlow = false
+    /// 服务端回传的作者原图（远端惊喜：拍完之后才有）
+    @State private var remoteAuthorPhoto: UIImage?
 
     /// 演示模式：用固定演示坐标算距离（真实定位离演示种子太远时）
     @State private var usesDemoDistance = false
@@ -73,6 +75,21 @@ struct SeekSurpriseView: View {
 
     /// 是否因为没定位而无法算距离（决定界面文案）
     private var isDemoDistance: Bool { origin == nil }
+
+    /// 空列表时的说明：要区分「没定位」「连不上服务」「附近真的没有」三种情况，
+    /// 不能一律说「这附近还没有人埋下惊喜」（用户会以为功能坏了）。
+    private var emptyListCopy: String {
+        if !nearbyList.isEmpty {
+            return "\(nearbyList.count) 张照片在某个角落等你。"
+        }
+        if origin == nil {
+            return "还没有定位，不知道附近有什么。"
+        }
+        if let error = SurpriseService.shared.lastNearbyError {
+            return "没能拉到附近的惊喜：\(error)"
+        }
+        return "这附近还没有人埋下惊喜。"
+    }
 
     // MARK: Body
 
@@ -112,6 +129,7 @@ struct SeekSurpriseView: View {
         .onChange(of: probe.origin) { _, newOrigin in
             guard let newOrigin else { return }
             store.lastKnownOrigin = newOrigin
+            Task { await refreshNearbyAfterLocation() }
         }
         .task { await watchArrival() }
         .onChange(of: pickerItem) { _, item in
@@ -142,9 +160,7 @@ struct SeekSurpriseView: View {
                 .padding(.horizontal, WATheme.pagePadding)
 
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(nearbyList.isEmpty
-                         ? "这附近还没有人埋下惊喜。"
-                         : "\(nearbyList.count) 张照片在某个角落等你。")
+                    Text(emptyListCopy)
                         .font(WAType.body(13))
                         .foregroundStyle(WATheme.ink2)
                     Spacer(minLength: 0)
@@ -796,18 +812,22 @@ struct SeekSurpriseView: View {
         // 没有再主动取一次，避免每次进页面都等 GPS。
         probe.startIfNeeded(storeOrigin: store.lastKnownOrigin)
         usesDemoDistance = isDemoDistance
-        // 先补一次账号服务上别人埋的惊喜，再决定聚焦哪一个
+        // 先补一次账号服务上别人埋的惊喜，再决定聚焦哪一个。
+        // 没有定位时不放弃：定位一到会经 `.onChange(of: origin)` 再拉一次。
         Task { @MainActor in
-            // 没有定位就不拉「附近」——服务端按坐标筛，没有坐标拉回来也是无关的
             if let origin {
-                let remote = await SurpriseService.shared.fetchNearby(origin: origin)
-                if !remote.isEmpty {
-                    store.mergeRemoteSurprises(remote, near: origin)
-                }
+                await SurpriseService.shared.syncNearby(store: store, origin: origin, force: true)
             }
             focusIfNeeded()
             applyPreviewRoute()
         }
+    }
+
+    /// 定位到位 / 更新后重新拉「附近」（这是「附近永远没有惊喜」的关键修复：
+    /// 原来只在 onAppear 拉一次，那时通常还没有定位，之后再也不重试）。
+    private func refreshNearbyAfterLocation() async {
+        guard let origin else { return }
+        await SurpriseService.shared.syncNearby(store: store, origin: origin)
     }
 
     /// 从图鉴提示点进来：直接打开那一个惊喜的线索页
@@ -876,15 +896,110 @@ struct SeekSurpriseView: View {
     }
 
     /// 收到寻者照片：算相似度 → 揭晓对比 → 达标则提交结算
+    ///
+    /// 远端惊喜（别人埋的）**必须**走服务端判定：本机没有作者像素，
+    /// 本地算出来的是演示值，不能拿它当「找到了」。流程改成
+    /// 「先拍照 → 把哈希提交给服务端 → 服务端用作者原图算真相似度并回传原图」。
     private func receive(finderImage image: UIImage, forceScore: Double? = nil) {
         guard let surprise = selected, !isSubmitting else { return }
         isSubmitting = true
 
+        self.finderImage = image
+
+        if surprise.isRemote, AccountService.shared.isLoggedIn {
+            Task { @MainActor in
+                let hash = PhotoLibraryService.dHashHex(finderImage: image)
+                let claim = await SurpriseService.shared.claim(surpriseID: surprise.id, finderPhotoHash: hash)
+                await finishRemoteFind(
+                    surprise: surprise,
+                    image: image,
+                    claim: claim,
+                    forceScore: forceScore
+                )
+            }
+            return
+        }
+
+        let result = localMatch(finderImage: image, surprise: surprise, forceScore: forceScore)
+        finishFind(surprise: surprise, image: image, result: result)
+    }
+
+    /// 远端惊喜：服务端判定结果 → 本机结算 + 揭晓真图
+    private func finishRemoteFind(
+        surprise: BuriedSurprise,
+        image: UIImage,
+        claim: SurpriseService.ClaimOutcome?,
+        forceScore: Double?
+    ) async {
+        defer { isSubmitting = false }
+
+        guard let claim else {
+            // 服务端没给出结论（离线 / 已被抢先）：如实说明，不假装找到
+            self.outcome = PhotoMatchOutcome(
+                score: 0,
+                isDemo: true,
+                verdict: "没能连上服务器确认，这次先不算。连上网络后再来一次。"
+            )
+            withAnimation(WAAnimation.slow) { phase = .compare }
+            isSubmitting = false
+            return
+        }
+
+        // 用服务端算出的真相似度（拿不到就退回本地演示值，但标注为演示）
+        let score = forceScore ?? claim.score
+        let result: PhotoMatchOutcome
+        if let score {
+            result = PhotoMatchOutcome(
+                score: score,
+                isDemo: false,
+                verdict: PhotoMatcher.verdict(for: score)
+            )
+        } else {
+            result = PhotoMatchOutcome(
+                score: 0.5,
+                isDemo: true,
+                verdict: "服务器没给出相似度（这条惊讶没有原图），这次按「找到了」算。"
+            )
+        }
+        self.outcome = result
+
+        if claim.passed == false {
+            // 服务端判定不达标：不认领，惊喜继续等别人
+            if !settledFailures.contains(surprise.id) {
+                settledFailures.insert(surprise.id)
+                comfortPointAwarded = true
+            } else {
+                comfortPointAwarded = false
+            }
+            findResult = nil
+            if let photo = claim.authorPhoto {
+                self.remoteAuthorPhoto = photo
+            }
+            WAHaptics.light()
+            withAnimation(WAAnimation.slow) { phase = .compare }
+            refreshSelected()
+            return
+        }
+
+        if let photo = claim.authorPhoto { self.remoteAuthorPhoto = photo }
+        finishFind(surprise: surprise, image: image, result: result, alreadyClaimed: true)
+    }
+
+    private func localMatch(finderImage image: UIImage, surprise: BuriedSurprise, forceScore: Double?) -> PhotoMatchOutcome {
         var result = PhotoLibraryService.match(finderImage: image, authorPhotoName: surprise.photoName)
         if let forceScore {
             result = PhotoMatchOutcome(score: forceScore, isDemo: result.isDemo, verdict: PhotoMatcher.verdict(for: forceScore))
         }
-        self.finderImage = image
+        return result
+    }
+
+    /// 本机结算 + 揭晓（本地判定与远端判定共用）
+    private func finishFind(
+        surprise: BuriedSurprise,
+        image: UIImage,
+        result: PhotoMatchOutcome,
+        alreadyClaimed: Bool = false
+    ) {
         self.outcome = result
 
         if result.passed {
@@ -919,12 +1034,11 @@ struct SeekSurpriseView: View {
             WAHaptics.success()
             passedGlow = true
 
-            // 远端惊喜是别人埋的：通知服务端「已被我找到」（先到先得）。
-            // 未登录时服务端不接受认领，本机照样记为找到（只是别人还能再找到），不打扰用户。
-            if surprise.isRemote, AccountService.shared.isLoggedIn {
+            // 远端惊喜兜底：未登录 / 老路径没走服务端判定时也要通知一次。
+            if surprise.isRemote, !alreadyClaimed, AccountService.shared.isLoggedIn {
                 Task { @MainActor in
-                    let ok = await SurpriseService.shared.claim(surpriseID: surprise.id)
-                    if !ok {
+                    let claim = await SurpriseService.shared.claim(surpriseID: surprise.id, finderPhotoHash: nil)
+                    if claim == nil {
                         appendToast(WAToast(
                             text: "服务器上这条已被别人抢先找到",
                             icon: "clock.badge.checkmark"
@@ -957,6 +1071,14 @@ struct SeekSurpriseView: View {
 
         // 达标后刷新 detail 里那份 surprise 副本（状态已变 found）
         refreshSelected()
+
+        // 远端惊喜已由服务端回传原图（claim.authorPhoto），本地缓存一次，
+        // 兜底再走一遍取图（老路径 / 未登录）—— 都不会在拍照前泄露。
+        if result.passed, surprise.isRemote, remoteAuthorPhoto == nil {
+            Task { @MainActor in
+                await loadRemoteAuthorPhotoIfNeeded(surprise)
+            }
+        }
     }
 
     private func refreshSelected() {
@@ -1023,7 +1145,16 @@ struct SeekSurpriseView: View {
     // MARK: 作者照片（只在 compare 阶段被调用）
 
     private func authorImage(for surprise: BuriedSurprise) -> UIImage? {
-        SurprisePhotoCache.image(named: surprise.photoName)
+        if let remoteAuthorPhoto { return remoteAuthorPhoto }
+        return SurprisePhotoCache.image(named: surprise.photoName)
+    }
+
+    /// 远端惊喜：拍完揭晓时去服务端取作者原图（服务端只在认领后才给）。
+    /// 取到之前对比页显示明确的「演示照片」替身，绝不冒充作者真图。
+    private func loadRemoteAuthorPhotoIfNeeded(_ surprise: BuriedSurprise) async {
+        guard surprise.isRemote, !PhotoLibraryService.exists(surprise.photoName) else { return }
+        await SurpriseService.shared.fetchAuthorPhoto(store: store, surpriseID: surprise.id)
+        refreshSelected()
     }
 
     /// 演示种子没有像素文件 → 生成一张明确标注「演示照片」的替身，

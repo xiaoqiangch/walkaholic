@@ -323,3 +323,93 @@ export function photoDataURL(uri: string): string {
   if (base64.length === 0) return '';
   return 'data:image/jpeg;base64,' + base64;
 }
+
+/**
+ * 沙箱照片 → 上传用的 data URL（按字节预算循环压缩）。
+ *
+ * 为什么不能直接用 `photoDataURL`：它把沙箱原图**原样**转 base64，
+ * 手机拍的图动辄 2–5MB，转出来必然超过服务端上限，于是照片传不上去
+ * （这就是鸿蒙版「埋了但照片没上传」的直接原因之一）。
+ *
+ * 策略与 iOS `SurpriseService.compressedDataURL` 一致：
+ * 长边 1024 → 质量 0.7 起，超预算先降质量、再缩尺寸，最多 6 轮。
+ *
+ * @param byteBudget data URL 的字符数上限（服务端上限 640KB，留 100KB 余量）
+ * @returns 合法的 `data:image/jpeg;base64,…`；彻底失败返回空串
+ */
+export async function compressedPhotoDataURL(uri: string, byteBudget: number = 540 * 1024): Promise<string> {
+  if (uri.length === 0) return '';
+  let source: image.ImageSource | undefined = undefined;
+  try {
+    const file: fs.File = fs.openSync(toFsPath(uri), fs.OpenMode.READ_ONLY);
+    try {
+      source = image.createImageSource(file.fd);
+    } finally {
+      fs.closeSync(file);
+    }
+    if (source === undefined) return '';
+
+    let maxSide: number = 1024;
+    let quality: number = 70;
+    let best: string = '';
+
+    for (let round = 0; round < 6; round += 1) {
+      const info: image.ImageInfo = await source.getImageInfo();
+      const longest: number = Math.max(info.size.width, info.size.height);
+      const scale: number = longest > maxSide ? maxSide / longest : 1;
+      const targetWidth: number = Math.max(1, Math.round(info.size.width * scale));
+      const targetHeight: number = Math.max(1, Math.round(info.size.height * scale));
+
+      let pixelMap: image.PixelMap | undefined = undefined;
+      try {
+        pixelMap = await source.createPixelMap({
+          desiredSize: { width: targetWidth, height: targetHeight },
+          desiredPixelFormat: image.PixelMapFormat.RGBA_8888
+        });
+      } catch (err) {
+        pixelMap = undefined;
+      }
+      if (pixelMap === undefined) break;
+
+      let buffer: ArrayBuffer | undefined = undefined;
+      const packer: image.ImagePacker = image.createImagePacker();
+      try {
+        buffer = await packer.packing(pixelMap, { format: 'image/jpeg', quality: quality });
+      } catch (err) {
+        buffer = undefined;
+      } finally {
+        packer.release();
+        try {
+          await pixelMap.release();
+        } catch (err) {
+          // 释放失败不影响结果
+        }
+      }
+      if (buffer === undefined) break;
+
+      const helper: util.Base64Helper = new util.Base64Helper();
+      const dataURL: string = 'data:image/jpeg;base64,' + helper.encodeToStringSync(new Uint8Array(buffer));
+      best = dataURL;
+      if (dataURL.length <= byteBudget) return dataURL;
+
+      // 超预算：先降质量，质量到底了再缩尺寸
+      if (quality > 52) {
+        quality = Math.max(50, quality - 12);
+      } else {
+        maxSide = Math.max(480, Math.round(maxSide * 0.75));
+      }
+    }
+    return best;
+  } catch (err) {
+    const error = err as BusinessError;
+    return '';
+  } finally {
+    if (source !== undefined) {
+      try {
+        await source.release();
+      } catch (err) {
+        // 同上
+      }
+    }
+  }
+}

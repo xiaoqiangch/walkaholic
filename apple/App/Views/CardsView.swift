@@ -167,8 +167,13 @@ struct CardsView: View {
         .task {
             // 先把真实目录填上（策展 POI + 历史已收录点），再拉统一附近列表的数据
             await AdminPOIService.shared.prepare()
-            await refreshRemoteSurprises()
+            await refreshRemoteSurprises(force: true)
             await loadNearbyCandidates()
+        }
+        // 定位常常晚于视图出现（冷启动要 1–8 秒）：一到就补拉一次，别只拉一次就放弃
+        .onChange(of: store.lastKnownOrigin) { _, newOrigin in
+            guard newOrigin != nil else { return }
+            Task { await refreshRemoteSurprises() }
         }
     }
 
@@ -269,11 +274,11 @@ struct CardsView: View {
 
     // MARK: 附近的惊喜：先拿本机的，再补账号服务上别人埋的
 
-    private func refreshRemoteSurprises() async {
+    /// 把服务端「附近」的惊喜同步进 store。
+    /// 没有定位时**不放弃**：定位到达后会经 `.onChange(of: store.lastKnownOrigin)` 再次触发。
+    private func refreshRemoteSurprises(force: Bool = false) async {
         guard let origin = store.lastKnownOrigin else { return }
-        let remote = await SurpriseService.shared.fetchNearby(origin: origin)
-        guard !remote.isEmpty else { return }
-        store.mergeRemoteSurprises(remote, near: origin)
+        await SurpriseService.shared.syncNearby(store: store, origin: origin, force: force)
     }
 
     // MARK: 统一附近点列表

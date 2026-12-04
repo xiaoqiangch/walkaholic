@@ -170,6 +170,14 @@ public final class WalkaholicStore {
         surprisePersistence.saveSurprises(surprises)
     }
 
+    /// 远端惊喜取回作者原图后，把本机文件名回填到记录里。
+    /// 之后对比页就能显示真图，不必每次重新下载。
+    public func attachAuthorPhoto(_ surpriseID: String, photoName: String) {
+        guard let index = surprises.firstIndex(where: { $0.id == surpriseID }) else { return }
+        surprises[index].photoName = photoName
+        surprisePersistence.saveSurprises(surprises)
+    }
+
     /// 待上传（本机刚埋、还没成功传到服务端的）
     public var pendingUploadSurprises: [BuriedSurprise] {
         surprises.filter { $0.isMine && $0.isWaiting && !$0.isUploaded && !$0.isRemote }

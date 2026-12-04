@@ -141,6 +141,14 @@ enum PhotoLibraryService {
         return PhotoMatcher.dHash(values: values, width: 9, height: 8)
     }
 
+    /// 上传给服务端用的 16 位十六进制 dHash（与鸿蒙 `computeDHash`、Web `dHashFromGray` 同格式）。
+    /// 算不出来时返回空串，调用方据此退回「只认领、不判定」。
+    static func dHashHex(finderImage: UIImage) -> String? {
+        let hash = dHash(of: finderImage)
+        guard hash != 0 else { return nil }
+        return String(format: "%016llx", hash)
+    }
+
     /// UIImage → 9×8 灰度（行优先 72 字节）。
     /// 实现在意的是**稳**：先把方向与尺寸一次解决（`UIImage.draw` 会应用方向），
     /// 再画进自己分配的 8bpc 灰度位图，读写用同一个 bytesPerRow，绝不越界。

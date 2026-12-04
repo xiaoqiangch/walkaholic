@@ -41,6 +41,8 @@
     /* 埋惊喜 / 寻惊喜 */
     myLocation: null,
     buryLocation: null,
+    /* 拉「附近惊喜」失败的原因（用来区分「没拉到」和「附近真的没有」） */
+    nearbyError: '',
     seekShot: null,
     demoArrived: false,
     seekID: null,
@@ -3071,17 +3073,24 @@
       '</section>';
   }
 
-  /** 从账号服务拉「附近别人埋的惊喜」。失败就静默跳过（只用本地的） */
+  /** 从账号服务拉「附近别人埋的惊喜」。失败不再静默（要能和「附近真的没有」区分开） */
   function loadNearbySurprises(lat, lon, radius) {
     var cfg = accountConfig();
     var base = (cfg.baseUrl || '').replace(/\/$/, '');
-    if (!base || typeof lat !== 'number' || typeof lon !== 'number') return Promise.resolve([]);
+    if (!base || typeof lat !== 'number' || typeof lon !== 'number') {
+      ui.nearbyError = '';
+      return Promise.resolve([]);
+    }
     var url = base + '/api/surprises?lat=' + lat.toFixed(6) + '&lon=' + lon.toFixed(6) +
       '&radius=' + (radius || 5000);
     return fetch(url, { credentials: 'include', cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
       .then(function (data) {
-        if (!data || !Array.isArray(data.items)) return [];
+        if (!data || !Array.isArray(data.items)) throw new Error('返回内容不对');
+        ui.nearbyError = '';
         state.remoteSurprises = data.items.map(function (item) {
           return {
             id: item.id,
@@ -3102,10 +3111,15 @@
             distanceMeters: typeof item.distanceMeters === 'number' ? item.distanceMeters : null
           };
         });
-        if (currentRoute() === '/cards') render();
+        if (currentRoute() === '/cards' || currentRoute() === '/seek' || currentRoute() === '/seek-detail') render();
         return state.remoteSurprises;
       })
-      .catch(function () { state.remoteSurprises = []; return []; });
+      .catch(function (err) {
+        // 如实记录原因：界面上要能说「没拉到」而不是「附近没有」
+        ui.nearbyError = '没能拉到附近的惊喜：' + (err && err.message ? err.message : '网络错误');
+        state.remoteSurprises = state.remoteSurprises || [];
+        return state.remoteSurprises;
+      });
   }
 
   /** 把一条本地惊喜上传到服务器（让别人的「附近的惊喜」能看到） */
@@ -4007,20 +4021,41 @@
     });
   }
 
+  /**
+   * 选中的文件 → 上传用的 JPEG data URL（按字节预算循环压缩）。
+   *
+   * 为什么不能固定 900/0.72：真实照片（夜景 / 细节多）base64 常到 300–400KB，
+   * 撞上服务端上限就被拒（旧实现是被静默丢弃），表现就是「照片没上传成功」。
+   * 这里保证结果一定在预算内：先降质量，质量到底了再缩尺寸。
+   */
   function compressImageToDataURL(file, callback) {
+    var BUDGET = 540 * 1024;
     var reader = new FileReader();
     reader.onload = function () {
       var img = new Image();
       img.onload = function () {
-        var maxSide = 900;
-        var ratio = Math.min(1, maxSide / Math.max(img.width, img.height));
-        var w = Math.round(img.width * ratio);
-        var h = Math.round(img.height * ratio);
-        var canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-        callback(canvas.toDataURL('image/jpeg', 0.72));
+        var maxSide = 1024;
+        var quality = 0.7;
+        var best = null;
+        for (var round = 0; round < 6; round += 1) {
+          var ratio = Math.min(1, maxSide / Math.max(img.width, img.height));
+          var w = Math.max(1, Math.round(img.width * ratio));
+          var h = Math.max(1, Math.round(img.height * ratio));
+          var canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          var dataURL = canvas.toDataURL('image/jpeg', quality);
+          best = dataURL;
+          if (dataURL.length <= BUDGET) { callback(dataURL); return; }
+          if (quality > 0.5) {
+            quality = Math.max(0.45, quality - 0.12);
+          } else {
+            maxSide = Math.max(480, Math.round(maxSide * 0.75));
+          }
+        }
+        // 六轮还超预算：交给服务端判断（它会明确报错，不会被静默吞掉）
+        callback(best);
       };
       img.onerror = function () { callback(null); };
       img.src = reader.result;
@@ -4169,15 +4204,36 @@
   }
 
   /* ---- 完成一次「找到并复刻」 ---- */
-  /** 找到远端惊喜后通知服务器（本地埋的跳过） */
-  function claimRemoteSurprise(item) {
-    if (!item || !item.remote) return Promise.resolve(false);
+  /**
+   * 找到远端惊喜后交给服务端判定（本地埋的跳过）。
+   *
+   * 为什么带 photoHash：远端惊喜本机没有作者原图，本地算的是演示相似度，
+   * 拿它当「找到了」是不成立的。服务端用作者原图算真相似度，并把作者原图回传
+   * （只有已经拍过的寻者才拿得到，先拍后看仍然成立）。
+   */
+  function claimRemoteSurprise(item, finderHash) {
+    if (!item || !item.remote) return Promise.resolve({ passed: true, score: null, authorPhoto: null });
     var cfg = accountConfig();
     var base = (cfg.baseUrl || '').replace(/\/$/, '');
-    if (!base) return Promise.resolve(false);
+    if (!base) return Promise.resolve(null);
+    var body = {};
+    if (finderHash) body.photoHash = finderHash;
     return fetch(base + '/api/surprises/' + encodeURIComponent(item.id) + '/find', {
-      method: 'POST', credentials: 'include'
-    }).then(function (r) { return r.ok; }).catch(function () { return false; });
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      if (!r.ok) return null;
+      return r.json();
+    }).then(function (data) {
+      if (!data || data.ok !== true) return null;
+      return {
+        passed: data.passed !== false,
+        score: typeof data.score === 'number' ? data.score : null,
+        authorPhoto: typeof data.authorPhoto === 'string' && data.authorPhoto ? data.authorPhoto : null
+      };
+    }).catch(function () { return null; });
   }
 
   function completeSurpriseFind(id, photoData, photoHash, similarity) {
@@ -4271,13 +4327,19 @@
         '<span class="scard__arrow" aria-hidden="true">' + ICON.chevron + '</span></button>';
     }).join('');
 
-    var empty = '<div class="empty"><span class="empty__art" aria-hidden="true">🔍</span>' +
-      '<p>这附近还没有人埋下惊喜。</p><p>要不要先埋一个？</p>' +
-      '<button class="btn btn--primary" data-action="go-bury">埋下一个</button></div>';
+    var empty = ui.nearbyError
+      ? '<div class="empty"><span class="empty__art" aria-hidden="true">📡</span>' +
+        '<p>' + esc(ui.nearbyError) + '</p>' +
+        '<p>检查网络后重试。</p>' +
+        '<button class="btn btn--primary" data-action="retry-nearby">重试</button></div>'
+      : '<div class="empty"><span class="empty__art" aria-hidden="true">🔍</span>' +
+        '<p>这附近还没有人埋下惊喜。</p><p>要不要先埋一个？</p>' +
+        '<button class="btn btn--primary" data-action="go-bury">埋下一个</button></div>';
 
     return '<section class="page">' +
       '<div class="page__bar"><button class="iconbtn" data-action="back-home" aria-label="返回">' + ICON.back + '</button></div>' +
-      '<header class="page__hero"><h2>附近的惊喜</h2><p>' + list.length + ' 张照片在某个角落等你。</p></header>' +
+      '<header class="page__hero"><h2>附近的惊喜</h2><p>' +
+      (list.length ? list.length + ' 张照片在某个角落等你。' : '附近的惊喜') + '</p></header>' +
       (list.length ? '<div class="slist">' + items + '</div>' : empty) +
       '<p class="page__note">找到后要拍一张同款才算数。先别急着看原图。</p>' +
       '</section>';
@@ -4510,23 +4572,23 @@
   function onSeekShotChosen(dataURL, hash) {
     var item = state.pendingSeek;
     if (!item) return;
-    computeSeekSimilarity(item, dataURL, hash).then(function (outcome) {
-      var result = completeSurpriseFind(item.id, dataURL, hash, outcome.similarity);
+
+    var settle = function (similarity, demo, authorPhoto) {
+      var result = completeSurpriseFind(item.id, dataURL, hash, similarity);
       if (!result) { showToast('这个惊喜已经不在了', '⚠️'); return; }
-      // 远端惊喜：达标后通知服务器（谁先到算谁的）
-      if (result.passed) {
-        claimRemoteSurprise(item).then(function (ok) {
-          if (!ok && item.remote) showToast('服务器上已被别人抢先找到', '⏱️', { duration: 2600 });
-        });
+      // 远端惊喜：服务端回传了作者原图 → 挂上，对比页才有真图
+      if (authorPhoto) {
+        item.photoData = authorPhoto;
+        save();
       }
       ui.seekShot = {
         dataURL: dataURL,
-        similarity: outcome.similarity,
+        similarity: similarity,
         passed: result.passed,
         seekerPoints: result.seekerPoints,
         authorPoints: result.authorPoints,
         verdict: result.verdict,
-        demo: outcome.demo
+        demo: demo
       };
       render();
       // 结算卡已经写明点数，不再重复弹 toast（避免盖住评价文案）；只提示未达标
@@ -4536,6 +4598,33 @@
       result.achievements.forEach(function (def, index) {
         showToast('成就解锁 · ' + def.name, '🏅', { variant: 'amber', delay: 700 + index * 600 });
       });
+    };
+
+    // 远端惊喜：必须以服务端用作者原图算出的相似度为准（本地算的是演示值）
+    if (item.remote) {
+      claimRemoteSurprise(item, hash).then(function (outcome) {
+        if (!outcome) {
+          // 服务端没给出结论：如实说明，不假装找到
+          ui.seekShot = {
+            dataURL: dataURL,
+            similarity: 0,
+            passed: false,
+            seekerPoints: 0,
+            authorPoints: 0,
+            verdict: '没能连上服务器确认，这次先不算。连上网络后再来一次。',
+            demo: true
+          };
+          render();
+          return;
+        }
+        var score = outcome.score === null ? 0.5 : outcome.score;
+        settle(score, outcome.score === null, outcome.authorPhoto);
+      });
+      return;
+    }
+
+    computeSeekSimilarity(item, dataURL, hash).then(function (outcome) {
+      settle(outcome.similarity, outcome.demo, null);
     });
   }
 
@@ -4592,6 +4681,14 @@
     if ((route === '/bury' || route === '/seek' || route === '/seek-detail') && !ui.myLocation) {
       currentLocation(function (loc) {
         ui.myLocation = loc;
+        // 定位拿到后必须再拉一次「附近别人埋的惊喜」：
+        // 以前只在图鉴路由拉，直接进 #/seek 的人会永远看到「这附近还没有人埋下惊喜」。
+        if (route === '/seek' || route === '/seek-detail') {
+          loadNearbySurprises(loc.lat, loc.lon, 5000).then(function () {
+            if (currentRoute() === route) render();
+          });
+          return;
+        }
         if (currentRoute() === route) render();
       });
     }
@@ -4651,6 +4748,12 @@
         break;
       case '/seek':
         html = seekHTML();
+        // 已经定位过就直接补拉一次（新设备/首次进入时上面的定位回调会补拉）
+        if (ui.myLocation) {
+          loadNearbySurprises(ui.myLocation.lat, ui.myLocation.lon, 5000).then(function () {
+            if (currentRoute() === '/seek') render();
+          });
+        }
         break;
       case '/seek-detail':
         html = seekDetailHTML();
@@ -5149,6 +5252,17 @@
         break;
       case 'open-debug': {
         navigate('/debug');
+        break;
+      }
+      case 'retry-nearby': {
+        ui.nearbyError = '';
+        render();
+        if (ui.myLocation) {
+          showToast('正在重新拉取附近的惊喜…', '📡', { duration: 1600 });
+          loadNearbySurprises(ui.myLocation.lat, ui.myLocation.lon, 5000).then(function () { render(); });
+        } else {
+          showToast('还没有定位，先允许定位再试', '📍', { duration: 2400 });
+        }
         break;
       }
       case 'retry-location': {

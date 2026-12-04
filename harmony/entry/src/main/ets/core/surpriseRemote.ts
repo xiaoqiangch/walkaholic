@@ -198,22 +198,63 @@ export async function claimSurprise(
   client: HttpClient,
   config: AccountConfig,
   kv: KeyValueStore,
-  surpriseID: string
+  surpriseID: string,
+  photoHash?: string
 ): Promise<boolean> {
-  if (config.cookie === undefined || config.cookie.length === 0) return false;
+  const outcome = await claimSurpriseRemote(client, config, kv, surpriseID, photoHash);
+  return outcome !== undefined && outcome.passed;
+}
+
+/** 服务端判定结果（与 iOS `SurpriseService.ClaimOutcome` 对齐） */
+export interface RemoteClaimOutcome {
+  /** 是否真的找到了（服务端用作者原图算的） */
+  passed: boolean;
+  /** 真相似度 0…1；服务端没有作者哈希时为 undefined */
+  score?: number;
+  /** 作者原图 data URL（拍完之后才给，先拍后看） */
+  authorPhoto?: string;
+}
+
+/**
+ * 把寻者照片的 dHash 交给服务端判定，并拿回作者原图。
+ *
+ * 为什么远端惊喜必须走这里：本机没有作者像素，本地只能算演示相似度，
+ * 那会把「没找到」当成「找到」，用户也永远看不到 TA 真正的照片。
+ * 未登录 / 网络失败返回 undefined（调用方如实提示，不假装成功）。
+ */
+export async function claimSurpriseRemote(
+  client: HttpClient,
+  config: AccountConfig,
+  kv: KeyValueStore,
+  surpriseID: string,
+  photoHash?: string
+): Promise<RemoteClaimOutcome | undefined> {
+  if (config.cookie === undefined || config.cookie.length === 0) return undefined;
+  const body: Record<string, unknown> = {};
+  if (photoHash !== undefined && photoHash.length > 0) body['photoHash'] = photoHash;
   let response: HttpResponse;
   try {
     response = await client.request({
       url: baseOf(config) + '/api/surprises/' + encodeURIComponent(surpriseID) + '/find',
       method: 'POST',
       headers: headersFor(config, kv, true),
-      body: '{}',
-      timeoutMs: 10000
+      body: JSON.stringify(body),
+      timeoutMs: 12000
     });
   } catch (error) {
-    return false;
+    return undefined;
   }
-  return response.status >= 200 && response.status < 300;
+  if (response.status < 200 || response.status >= 300) return undefined;
+  const payload: Record<string, unknown> = jsonOf(response.body);
+  if (payload['ok'] !== true) return undefined;
+  const scoreValue: unknown = payload['score'];
+  const photoValue: unknown = payload['authorPhoto'];
+  const outcome: RemoteClaimOutcome = {
+    passed: payload['passed'] !== false,
+    score: typeof scoreValue === 'number' ? scoreValue : undefined,
+    authorPhoto: typeof photoValue === 'string' && photoValue.length > 0 ? photoValue : undefined
+  };
+  return outcome;
 }
 
 /**
