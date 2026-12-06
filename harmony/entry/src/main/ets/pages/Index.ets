@@ -42,7 +42,7 @@ import { WAColor, WAFont, WASize } from '../theme/Theme';
 import { WaBoxArt } from '../components/BoxArt';
 import { AchievementsPanel } from '../components/AchievementsPanel';
 import { KeyValueStore, RoutePolyline } from '../core/contract';
-import { QuestFlowDeps, loadCuratedPois, planRoute } from '../core/flow';
+import { QuestFlowDeps, defaultAdminBase, loadCuratedPois, planRoute } from '../core/flow';
 import { discoverNearbyPlaces } from '../core/nearby';
 import { getCurrentLocationOnce, requestLocationPermission } from '../components/Location';
 import { activeSession, applySyncedPayload, buildSyncPayload } from '../components/StoreBridge';
@@ -93,7 +93,7 @@ struct Index {
   private http: HarmonyHttpClient = new HarmonyHttpClient();
   private kv: KeyValueStore | undefined = undefined;
   /** 后台地址（key 下发 / 账号服务可配） */
-  private adminBase: string = 'http://127.0.0.1:8802';
+  private adminBase: string = defaultAdminBase();
   /** 抽盒完成后异步规划路线（迷雾路径视图用） */
   private routePending: boolean = false;
   /** 包内 mapkeys.json 文本（启动时读一次；没有就是空串） */
@@ -125,8 +125,10 @@ struct Index {
   @State private revealAutoCheckIn: boolean = false;
 
   aboutToAppear(): void {
-    // 地图朝向开关：AppStorage 全局共享 + 持久化（重启后保持）
+    // 地图朝向 / 音效 / 触感开关：AppStorage 全局共享 + 持久化（重启后保持）
     PersistentStorage.persistProp('mapFollowsHeading', true);
+    PersistentStorage.persistProp('waSoundOn', true);
+    PersistentStorage.persistProp('waHapticOn', true);
     this.bootstrap();
   }
 
@@ -182,11 +184,12 @@ struct Index {
   private async prewarmQuestDeps(): Promise<void> {
     if (this.http === undefined || this.kv === undefined) return;
     try {
-      await Promise.all([
+      const results = await Promise.all([
         loadMapKeys(this.http, this.kv, (): string | undefined => this.bundledKeys,
           this.adminBase, Date.now()),
         loadCuratedPois(this.http, Date.now(), this.kv)
       ]);
+      this.curatedCount = results[1].length;
     } catch (err) {
       // 预热失败不影响任何功能
     }
@@ -681,7 +684,13 @@ struct Index {
 
   @Builder
   tabBuilder(title: string, glyph: string, index: number) {
-    Column({ space: 2 }) {
+    Column({ space: 3 }) {
+      Row()
+        .width(20)
+        .height(2)
+        .borderRadius(1)
+        .backgroundColor(this.tab === index ? WAColor.amber : Color.Transparent)
+
       SymbolGlyph($r('sys.symbol.' + glyph))
         .fontSize(WASize.iconSize)
         .fontColor([this.tab === index ? WAColor.amber : WAColor.ink3])
@@ -858,7 +867,6 @@ struct Index {
         .fontSize(32)
         .fontColor([WAColor.gold])
         .renderingStrategy(SymbolRenderingStrategy.SINGLE)
-        .fontSize(32)
       Text(this.initError)
         .fontSize(WAFont.bodySm)
         .fontColor(WAColor.ink2)
@@ -868,7 +876,8 @@ struct Index {
         .height(40)
         .padding({ left: 22, right: 22 })
         .fontSize(WAFont.caption)
-        .fontColor(WAColor.ink)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(WAColor.iconOnBrand)
         .backgroundColor(WAColor.amber)
         .onClick(() => {
           this.bootstrap();
@@ -947,7 +956,7 @@ struct Index {
       if (this.ready && this.activeOverlay === OVERLAY_DATASOURCE) {
         WaDataSourcePanel({
           status: this.dataSourceStatus(),
-          curatedCount: this.curatedCount,
+          curatedCount: Math.max(this.curatedCount, this.dataSourceStatus().curatedCount),
           onBack: () => {
             this.activeOverlay = OVERLAY_NONE;
             this.refresh();

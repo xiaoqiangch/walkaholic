@@ -1,12 +1,12 @@
 /**
- * 步迷 Walkaholic · HarmonyOS ArkUI 设计 token
+ * 步迷 Walkaholic · HarmonyOS ArkUI 设计 token（v5「静测绘」）
  *
- * 严格对齐 HarmonyOS 官方设计规范（HarmonyOS NEXT 通用设计基础 · 视觉风格）：
- *   - 色彩：宇宙蓝（Brand）/ 雪域灰（背景）/ 三级文本透明度
- *   - 圆角：官方组件规格（卡片 16vp、面板 24vp、按钮全圆角胶囊）
- *   - 图标：统一走 SymbolGlyph 单色符号（见 components/WaSymbol.ets）
+ * 视觉体系：
+ *   - 色彩：纸白底（#F2F3F5）/ 纯白卡片（#FFFFFF）/ 靛蓝单强调（#3B4CE0，一屏最多三处）
+ *   - 圆角：卡片 20vp、控件 14vp、微缩块 12vp、弹层 28vp、标签全胶囊
+ *   - 图标：统一走 SymbolGlyph 单色符号（components/WaSymbol.ets）
  *   - 字体：与系统一致的字号阶梯
- *   - 动效：官方标准曲线与时长
+ *   - 动效：标准缓动曲线与轻快时长
  *
  * 注意：本文件是 ArkTS（.ets），只放常量与纯函数；不要引入 UI 组件。
  */
@@ -15,19 +15,7 @@ import { curves } from '@kit.ArkUI';
 import { Area, Rarity } from '../core/types';
 
 // ============================================================
-// 颜色 —— HarmonyOS 官方色彩体系
-//
-// 官方 token 对应关系（浅色模式）：
-//   font_primary    90%  #E5000000  → 用 #182431（宇宙蓝调和的黑，官方正文色）
-//   font_secondary  60%  #99000000  → #66182431
-//   font_tertiary   40%  #66000000  → #40182431
-//   font_fourth     20%  #33000000  → #33182431
-//   comp_background         #FFFFFF（卡片 / 弹层）
-//   sub_background          #F1F3F5（页面背景，雪域灰）
-//   brand                   #0A59F7（宇宙蓝，HarmonyOS NEXT 品牌色）
-//   warning / danger        #E84026 / #FA2A2D
-//   confirm                 #64BB5C
-//   interactive_pressed     品牌色 10% 叠加
+// 颜色 —— v5「静测绘」色彩体系
 // ============================================================
 
 export class WAColor {
@@ -83,10 +71,10 @@ export class WAColor {
   static readonly scrim: string = '#66000000';
 
   // 半透明容器（浮层）
-  static readonly paperTranslucent: string = '#FFFFFFFF';
-  static readonly paperHalf: string = '#FFFFFFFF';
-  static readonly creamTranslucent: string = '#F1F3F5';
-  static readonly inkSoft: string = '#1A14161A';
+  static readonly paperTranslucent: string = '#F2FFFFFF';
+  static readonly paperHalf: string = '#F5F6F8';
+  static readonly creamTranslucent: string = '#EBF2F3F5';
+  static readonly inkSoft: string = '#1414161A';
 
   // 图标默认色（单色符号统一取这个）
   static readonly icon: string = '#14161A';

@@ -38,6 +38,7 @@ import {
 import { KeyValueStore } from '../core/contract';
 import { HttpClient } from '../core/http';
 import { WAColor, WAFont, WASize } from '../theme/Theme';
+import { WaIconButton } from './Common';
 import { HuaweiAuthCodeResult, requestHuaweiAuthCode } from './HuaweiSignIn';
 
 /** 面板状态 */
@@ -329,18 +330,12 @@ export struct WaAccountPanel {
   @Builder
   header() {
     Row({ space: 8 }) {
-      Text('‹')
-        .fontSize(WAFont.titleSm)
-        .fontColor(WAColor.ink2)
-        .textAlign(TextAlign.Center)
-        .width(34)
-        .height(34)
-        .backgroundColor(WAColor.paper)
-        .borderRadius(17)
-        .border({ width: 1, color: WAColor.line, radius: 17 })
-        .onClick(() => {
+      WaIconButton({
+        name: 'chevron_left',
+        onTap: () => {
           this.onBack();
-        })
+        }
+      })
 
       Text('账号')
         .fontSize(WAFont.hero)
@@ -451,7 +446,7 @@ export struct WaAccountPanel {
       Text(enabled ? label : label + '（暂不可用）')
         .fontSize(WAFont.titleSm)
         .fontWeight(FontWeight.Medium)
-        .fontColor(enabled ? WAColor.ink : WAColor.ink3)
+        .fontColor(enabled ? WAColor.iconOnBrand : WAColor.ink3)
     }
     .type(ButtonType.Capsule)
     .height(48)
@@ -545,7 +540,7 @@ export struct WaAccountPanel {
         Text(this.mode === MODE_BUSY ? '请稍候…' : '登录')
           .fontSize(WAFont.titleSm)
           .fontWeight(FontWeight.Medium)
-          .fontColor(WAColor.ink)
+          .fontColor(WAColor.iconOnBrand)
       }
       .type(ButtonType.Capsule)
       .height(48)
@@ -783,7 +778,7 @@ export struct WaAccountPanel {
       Text(title)
         .fontSize(WAFont.caption)
         .fontWeight(primary ? FontWeight.Medium : FontWeight.Regular)
-        .fontColor(primary ? WAColor.ink : WAColor.ink2)
+        .fontColor(primary ? WAColor.iconOnBrand : WAColor.ink2)
     }
     .type(ButtonType.Capsule)
     .height(44)

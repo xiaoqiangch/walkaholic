@@ -51,6 +51,8 @@ import {
 import { formatShortDate } from '../components/Format';
 import { toImageUri } from '../components/PhotoPick';
 import { categorySymbol } from '../components/WaSymbol';
+import { waToast } from '../components/Async';
+import { getStore } from '../core/store';
 
 enum CardFilter {
   All = 'all',
@@ -299,17 +301,6 @@ export struct CardsView {
     return this.accountBaseUrl + card.photoRemotePath;
   }
 
-  private cycleFilter(): void {
-    const order: CardFilter[] = [CardFilter.All, CardFilter.Rare, CardFilter.Hidden, CardFilter.Area];
-    let nextIndex: number = 0;
-    for (let i = 0; i < order.length; i++) {
-      if (order[i] === this.filter) {
-        nextIndex = (i + 1) % order.length;
-      }
-    }
-    this.filter = order[nextIndex];
-  }
-
   // ============================================================
   // 区块
   // ============================================================
@@ -324,18 +315,25 @@ export struct CardsView {
 
       Blank()
 
-      Stack({ alignContent: Alignment.Center }) {
-        SymbolGlyph($r('sys.symbol.square_grid_2x2'))
-          .fontSize(WASize.iconSizeSm)
-          .fontColor([WAColor.ink2])
-          .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+      Button() {
+        Row({ space: 4 }) {
+          SymbolGlyph($r('sys.symbol.plus'))
+            .fontSize(WAFont.captionSm)
+            .fontColor([WAColor.amberDeep])
+            .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+          Text('埋惊喜')
+            .fontSize(WAFont.captionSm)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(WAColor.amberDeep)
+        }
       }
-      .width(36)
-      .height(36)
-      .backgroundColor(WAColor.paper2)
-      .borderRadius(18)
+      .type(ButtonType.Capsule)
+      .height(30)
+      .padding({ left: 11, right: 12 })
+      .backgroundColor(WAColor.amberSoft)
+      .border({ width: 1, color: WAColor.amberBorder, radius: WASize.chipRadius })
       .onClick(() => {
-        this.cycleFilter();
+        this.onOpenBury();
       })
     }
     .width('100%')
@@ -454,7 +452,7 @@ export struct CardsView {
     .width('100%')
     .alignItems(HorizontalAlign.Start)
     .padding(14)
-    .backgroundColor(WAColor.amberSoft)
+    .backgroundColor(WAColor.paper)
     .borderRadius(WASize.cardRadius)
     .border({ width: 1, color: WAColor.amberBorder, radius: WASize.cardRadius })
   }
@@ -525,33 +523,41 @@ export struct CardsView {
             Text('需要先定位才能列出附近点位')
               .fontSize(WAFont.captionSm)
               .fontColor(WAColor.ink3)
+              .layoutWeight(1)
             Button('埋一个')
-              .type(ButtonType.Normal)
-              .fontSize(WAFont.captionSm)
+              .type(ButtonType.Capsule)
+              .height(28)
+              .padding({ left: 12, right: 12 })
+              .fontSize(WAFont.microSm)
+              .fontWeight(FontWeight.Medium)
               .fontColor(WAColor.amberDeep)
-              .backgroundColor('#0D3B4CE0')
+              .backgroundColor(WAColor.amberSoft)
               .onClick(() => {
                 this.onOpenBury();
               })
           }
           .width('100%')
-          .padding({ top: 6, bottom: 6 })
+          .padding({ top: 4, bottom: 4 })
         } else if (this.snapshot.nearbyPlaces.length === 0) {
           Row({ space: 8 }) {
             Text('附近暂时没有点位')
               .fontSize(WAFont.captionSm)
               .fontColor(WAColor.ink3)
+              .layoutWeight(1)
             Button(HINT_EMPTY_CTA)
-              .type(ButtonType.Normal)
-              .fontSize(WAFont.captionSm)
+              .type(ButtonType.Capsule)
+              .height(28)
+              .padding({ left: 12, right: 12 })
+              .fontSize(WAFont.microSm)
+              .fontWeight(FontWeight.Medium)
               .fontColor(WAColor.amberDeep)
-              .backgroundColor('#0D3B4CE0')
+              .backgroundColor(WAColor.amberSoft)
               .onClick(() => {
                 this.onOpenBury();
               })
           }
           .width('100%')
-          .padding({ top: 6, bottom: 6 })
+          .padding({ top: 4, bottom: 4 })
         } else {
           Row({ space: 6 }) {
             SymbolGlyph($r('sys.symbol.magnifyingglass'))
@@ -722,12 +728,19 @@ export struct CardsView {
     return String(meters) + ' m';
   }
 
+  private filterLabel(info: FilterInfo): string {
+    if (info.value === CardFilter.Area) {
+      return '本区 · ' + areaWord(this.latestArea());
+    }
+    return info.label;
+  }
+
   @Builder
   filterRow() {
     Row({ space: 8 }) {
       ForEach(FILTERS, (info: FilterInfo) => {
         WaPill({
-          text: info.label,
+          text: this.filterLabel(info),
           selected: this.filter === info.value,
           onTap: () => {
             this.filter = info.value;
@@ -745,7 +758,7 @@ export struct CardsView {
       Column()
         .width('100%')
         .height('100%')
-        .backgroundColor('#80FBF4E9')
+        .backgroundColor(WAColor.paper2)
         .borderRadius(WASize.cardRadiusSm)
         .border({
           width: 1,
@@ -852,6 +865,8 @@ export struct CardsView {
     .onClick(() => {
       if (this.isCollected(place.id)) {
         this.selectedPlaceID = place.id;
+      } else {
+        waToast('继续抽盲盒，去遇见这个「' + place.category + '」');
       }
     })
   }
@@ -941,24 +956,41 @@ export struct CardsView {
             .lineHeight(21)
             .width('100%')
 
-          Column({ space: 6 }) {
-            WaMicroLabel({ text: '小任务' })
+          Column({ space: 8 }) {
+            Row() {
+              WaMicroLabel({ text: '小任务' })
+              Blank()
+              if (this.cardFor(place.id) !== undefined) {
+                Text(this.isTaskDone(place.id) ? '已完成 ✓' : '去完成')
+                  .fontSize(WAFont.micro)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.isTaskDone(place.id) ? WAColor.teal : WAColor.amberDeep)
+                  .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+                  .backgroundColor(this.isTaskDone(place.id) ? WAColor.tealSoft : WAColor.amberSoft)
+                  .borderRadius(WASize.chipRadius)
+              }
+            }
+            .width('100%')
+
             Text(place.task)
               .fontSize(WAFont.caption)
               .fontColor(WAColor.ink)
               .lineHeight(20)
-
-            if (this.cardFor(place.id) !== undefined) {
-              Text(this.isTaskDone(place.id) ? '已完成' : '还没打卡')
-                .fontSize(WAFont.micro)
-                .fontColor(this.isTaskDone(place.id) ? WAColor.teal : WAColor.ink3)
-            }
+              .width('100%')
           }
           .alignItems(HorizontalAlign.Start)
           .width('100%')
           .padding(14)
           .backgroundColor(WAColor.paper2)
           .borderRadius(WASize.cardRadiusSm)
+          .onClick(() => {
+            if (this.cardFor(place.id) === undefined) return;
+            const nextDone: boolean = !this.isTaskDone(place.id);
+            getStore().setCardTaskDone(place.id, nextDone);
+            this.load();
+            this.onChanged();
+            waToast(nextDone ? '小任务完成 · 惊喜值 +5' : '已取消完成');
+          })
 
           Button() {
             Text('关闭')

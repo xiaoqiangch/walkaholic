@@ -15,7 +15,7 @@ import { DataSourceStatus } from '../core/contract';
 import { SourceReport } from '../core/http';
 import { mapKeysSourceText } from '../core/mapkeys';
 import { WAColor, WAFont, WASize } from '../theme/Theme';
-import { WaMicroLabel } from './Common';
+import { WaIconButton, WaMicroLabel } from './Common';
 
 @Component
 export struct WaDataSourcePanel {
@@ -62,18 +62,12 @@ export struct WaDataSourcePanel {
         Column({ space: 14 }) {
           // ---------- 顶栏 ----------
           Row({ space: 8 }) {
-            Text('‹')
-              .fontSize(WAFont.titleSm)
-              .fontColor(WAColor.ink2)
-              .textAlign(TextAlign.Center)
-              .width(34)
-              .height(34)
-              .backgroundColor(WAColor.paper)
-              .borderRadius(17)
-              .border({ width: 1, color: WAColor.line, radius: 17 })
-              .onClick(() => {
+            WaIconButton({
+              name: 'chevron_left',
+              onTap: () => {
                 this.onBack();
-              })
+              }
+            })
 
             Text('数据源')
               .fontSize(WAFont.hero)

@@ -780,7 +780,7 @@ export struct CityMapView {
       if (coordinate === undefined) continue;
       const pixel: MapPixel = this.project(coordinate);
       ctx.fillStyle = WAColor.paper;
-      ctx.strokeStyle = '#730A59F7';
+      ctx.strokeStyle = '#733B4CE0';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.arc(pixel.x, pixel.y, 6.5, 0, Math.PI * 2);
@@ -1261,7 +1261,7 @@ export struct CityMapView {
   legend() {
     Row({ space: 14 }) {
       this.legendDot(WAColor.amber, '最近走过')
-      this.legendDot('#590A59F7', '更早的')
+      this.legendDot('#593B4CE0', '更早的')
       this.legendDot(WAColor.ink3, '收下的地点')
       Blank()
     }

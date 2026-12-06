@@ -959,6 +959,25 @@ export class WalkaholicStore implements WalkaholicStoreApi {
     return undefined;
   }
 
+  /** 标记/取消某张卡片的小任务完成状态，并重算本周惊喜值 */
+  setCardTaskDone(placeID: string, done: boolean): boolean {
+    const now: number = Date.now();
+    for (let i = 0; i < this.profile.cards.length; i += 1) {
+      const card: PlaceCard = this.profile.cards[i];
+      if (card.placeID !== placeID) continue;
+      if (card.taskDone === done) return true;
+      card.taskDone = done;
+      if (this.currentCardValue !== undefined && this.currentCardValue.placeID === placeID) {
+        this.currentCardValue.taskDone = done;
+      }
+      this.refreshWeekly(now);
+      syncAchievements(this.achievementContext(), now);
+      this.persist(now);
+      return true;
+    }
+    return false;
+  }
+
   // ---------- 远端惊喜（跨用户共享） ----------
 
   /**

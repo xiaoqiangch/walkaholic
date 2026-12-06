@@ -355,13 +355,32 @@ export struct BurySurprisePanel {
             .fontSize(WAFont.captionSm)
             .fontColor(WAColor.ink3)
           Blank()
-          WaQuietButton({
-            title: '换一张',
-            bordered: true,
-            onTap: () => {
+          Button('重拍')
+            .type(ButtonType.Capsule)
+            .height(32)
+            .padding({ left: 14, right: 14 })
+            .fontSize(WAFont.captionSm)
+            .fontColor(WAColor.ink2)
+            .backgroundColor(WAColor.paper2)
+            .border({ width: 1, color: WAColor.line, radius: WASize.chipRadius })
+            .enabled(!this.busy)
+            .onClick(() => {
+              this.shootPhoto();
+            })
+
+          Button('换一张')
+            .type(ButtonType.Capsule)
+            .height(32)
+            .padding({ left: 14, right: 14 })
+            .fontSize(WAFont.captionSm)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(WAColor.amberDeep)
+            .backgroundColor(WAColor.amberSoft)
+            .border({ width: 1, color: WAColor.amberBorder, radius: WASize.chipRadius })
+            .enabled(!this.busy)
+            .onClick(() => {
               this.choosePhoto();
-            }
-          })
+            })
         }
         .width('100%')
       }
@@ -372,10 +391,17 @@ export struct BurySurprisePanel {
       .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
     } else {
       Column({ space: 10 }) {
-        SymbolGlyph($r('sys.symbol.bag_fill'))
-          .fontSize(34)
-          .fontColor([WAColor.ink4])
-          .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+        Stack({ alignContent: Alignment.Center }) {
+          Circle()
+            .width(56)
+            .height(56)
+            .fill(WAColor.paper2)
+
+          SymbolGlyph($r('sys.symbol.camera_fill'))
+            .fontSize(26)
+            .fontColor([WAColor.ink3])
+            .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+        }
 
         Text('先选一张。你觉得好的那一张。')
           .fontSize(WAFont.bodySm)

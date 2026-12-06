@@ -188,6 +188,8 @@ export const PER_CATEGORY_LIMIT: number = 5;
 export const SOURCE_WEIGHT_FREE: number = 1.25;
 /** 有照片加权 */
 export const PHOTO_WEIGHT: number = 1.15;
+/** 区域偏好加权（温和提升匹配河边/老城区的类别，不淘汰其他地点） */
+export const AREA_MATCH_BOOST: number = 1.65;
 
 /** 非良好类别的基础惩罚（relax 逐步拉平） */
 const DULL_CATEGORY_PENALTY: number[] = [0.35, 0.6, 0.85];
@@ -320,7 +322,8 @@ export function candidateWeight(
   candidate: PoiCandidate,
   mood: Mood,
   relax: number,
-  moment?: DayMoment
+  moment?: DayMoment,
+  area?: Area
 ): number {
   let index: number = Math.floor(relax);
   if (index < 0) index = 0;
@@ -335,6 +338,11 @@ export function candidateWeight(
       weight *= 1.5;
       break;
     }
+  }
+
+  // 区域偏好（选了「河边 / 老城区」时温和倾向匹配类别，不淘汰）
+  if (area !== undefined && area !== Area.Near && meta.area === area) {
+    weight *= AREA_MATCH_BOOST;
   }
 
   // 类别权重：distinctive × 心情；非良好类别按档位拉平
@@ -596,6 +604,8 @@ export interface PickOptions {
    * 扇区里没有合格候选时**回退到全向**，绝不因为方向没点而失败。
    */
   direction?: number;
+  /** 区域偏好（附近 / 河边 / 老城区） */
+  area?: Area;
 }
 
 /** 方向扇区的半角（度）：±72° 覆盖 144° 的扇形，比 90° 略宽以免太苛刻 */
@@ -682,7 +692,9 @@ function buildPool(candidates: PoiCandidate[], options: PickOptions): RankedCand
       ? candidateDistance(options.origin, candidate)
       : candidate.distance;
     if (meters < options.minDistance || meters > options.maxDistance) continue;
-    const weight: number = candidateWeight(candidate, options.mood, options.relax, options.moment);
+    const weight: number = candidateWeight(
+      candidate, options.mood, options.relax, options.moment, options.area
+    );
     if (weight <= 0) continue;
     pool.push({ candidate: candidate, weight: weight, distance: meters });
   }
@@ -745,7 +757,7 @@ export type SearchFailReason = 'no-origin' | 'no-real-place' | 'network' | 'not-
 /** 失败面板副文案 */
 export function searchFailText(reason: string): string {
   if (reason === 'network') {
-    return '网络不给力，地图数据没取到（高德/百度/OSM/维基都没能返回）。试试换个网络，或者走演示模式。';
+    return '网络不给力，地图数据没取到（高德/百度/OSM/维基都没能返回）。试试换个网络或稍后再找。';
   }
   if (reason === 'no-origin') {
     return '没拿到你的位置。真实盲盒必须知道你在哪。';

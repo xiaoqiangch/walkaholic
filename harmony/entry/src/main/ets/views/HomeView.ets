@@ -12,7 +12,6 @@ import { promptAction } from '@kit.ArkUI';
 import { AppSnapshot } from '../core/contract';
 import { Place, PlaceCard, QuestSession, ExploreScope, WalkDuration } from '../core/types';
 import {
-  WaAvatar,
   WaMicroLabel,
   WaPrimaryButton,
   WaStatsRow,
@@ -30,24 +29,12 @@ import {
   placeOf,
   readSnapshot
 } from '../components/StoreBridge';
-import { WAColor, WAFont, WASize } from '../theme/Theme';
+import { WAColor, WAFont, WASize, rarityColor } from '../theme/Theme';
 import { greeting, kilometers, relativeDay } from '../components/Format';
 import { currentMoment, momentBoxTitle, momentEmoji, momentLine } from '../core/moment';
 import { DirectionDial } from '../components/DirectionDial';
 import { CompassWatcher } from '../components/Location';
 import { placeByID } from '../core/catalog';
-
-class FriendInfo {
-  name: string;
-  emoji: string;
-  online: boolean;
-
-  constructor(name: string, emoji: string, online: boolean) {
-    this.name = name;
-    this.emoji = emoji;
-    this.online = online;
-  }
-}
 
 
 @Component
@@ -228,11 +215,6 @@ export struct HomeView {
     return items;
   }
 
-  /** 寻宝列表页尚未移植：只有这里还是提示 */
-  private showSeekSoon(): void {
-    promptAction.showToast({ message: '寻宝列表还在做，先从图鉴的「附近的惊喜」进', duration: 2400 });
-  }
-
   /** 去寻宝：有附近的惊喜就打开第一个，否则提示去图鉴 */
   private goSeek(): void {
     const list = this.snapshot.explorableSurprises;
@@ -299,7 +281,6 @@ export struct HomeView {
           .fontSize(WAFont.captionSm)
           .fontColor([WAColor.ink2])
           .renderingStrategy(SymbolRenderingStrategy.SINGLE)
-          .fontSize(WAFont.captionSm)
         Text(this.snapshot.profile.streakDays + ' 天')
           .fontSize(WAFont.captionSm)
           .fontWeight(FontWeight.Medium)
@@ -386,12 +367,15 @@ export struct HomeView {
         if (this.hasActiveSession()) {
           this.resumeChip()
         } else if (this.compassHeading >= 0) {
-          // 罗盘已跟随：告诉用户「转手机，方向盘会转」，否则用户不知道这个特性
-          Row({ space: 3 }) {
-            Text('🧭')
-              .fontSize(WAFont.microSm)
+          // 罗盘已跟随：告诉用户「转手机，方向盘会转」
+          Row({ space: 5 }) {
+            Circle()
+              .width(6)
+              .height(6)
+              .fill(WAColor.amber)
             Text('罗盘已跟随手机')
               .fontSize(WAFont.microSm)
+              .fontWeight(FontWeight.Medium)
               .fontColor(WAColor.amber)
           }
         } else if (this.compassFailed) {
@@ -445,14 +429,31 @@ export struct HomeView {
       .width('100%')
       .margin({ top: 4 })
 
-      Row({ space: 4 }) {
-        Blank()
-        Text('目的地抽到才知道。走过去的路上，它不显示。')
+      Row({ space: 8 }) {
+        Text('目的地抽到才知道')
           .fontSize(WAFont.micro)
           .fontColor(WAColor.ink3)
+          .layoutWeight(1)
+        if (!this.hasActiveSession()) {
+          Row({ space: 2 }) {
+            Text('不挑方向 · 随便抽')
+              .fontSize(WAFont.microSm)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(WAColor.amberDeep)
+            Text('›')
+              .fontSize(WAFont.captionSm)
+              .fontColor(WAColor.amberDeep)
+          }
+          .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+          .backgroundColor(WAColor.amberSoft)
+          .borderRadius(WASize.chipRadius)
+          .onClick(() => {
+            this.onOpenSetup();
+          })
+        }
       }
       .width('100%')
-      .margin({ top: 10 })
+      .margin({ top: 12 })
     }
     .width('100%')
     .padding({ left: 18, right: 18, top: 15, bottom: 14 })
@@ -574,16 +575,28 @@ export struct HomeView {
           Scroll() {
             Row({ space: 10 }) {
               ForEach(this.olderPlaces(), (place: Place) => {
-                Column({ space: 4 }) {
-                  Stack({ alignContent: Alignment.Center }) {
-                    Text(place.emoji)
-                      .fontSize(22)
+                Column({ space: 5 }) {
+                  Stack({ alignContent: Alignment.TopEnd }) {
+                    Stack({ alignContent: Alignment.Center }) {
+                      SymbolGlyph($r('sys.symbol.' + categorySymbol(place.category)))
+                        .fontSize(20)
+                        .fontColor([WAColor.ink2])
+                        .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+                    }
+                    .width('100%')
+                    .height('100%')
+
+                    Circle()
+                      .width(5)
+                      .height(5)
+                      .fill(rarityColor(place.rarity))
+                      .margin({ top: 6, right: 6 })
                   }
                   .width(52)
                   .height(52)
-                  .backgroundColor(WAColor.paper)
+                  .backgroundColor(WAColor.paper2)
                   .borderRadius(WASize.cardRadiusSm)
-                  .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
+                  .border({ width: 1, color: WAColor.line, radius: WASize.cardRadiusSm })
 
                   Text(place.name)
                     .fontSize(WAFont.microSm)
@@ -594,6 +607,9 @@ export struct HomeView {
                     .textAlign(TextAlign.Center)
                 }
                 .width(60)
+                .onClick(() => {
+                  this.onOpenCards();
+                })
               }, (place: Place) => place.id)
             }
           }
@@ -682,14 +698,32 @@ export struct HomeView {
         this.onOpenMySurprises();
       })
 
-      // 被找到的回执：入口上的一句话（不显示照片与正文）
+      // 被找到的回执：可点击跳转「我的惊喜」（不显示照片与正文）
       if (this.latestReceiptLine().length > 0) {
-        Text(this.latestReceiptLine())
-          .fontSize(WAFont.microSm)
-          .fontColor(WAColor.ember)
-          .lineHeight(17)
-          .width('100%')
-          .margin({ top: 8 })
+        Row({ space: 6 }) {
+          Circle()
+            .width(6)
+            .height(6)
+            .fill(WAColor.ember)
+          Text(this.latestReceiptLine())
+            .fontSize(WAFont.microSm)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(WAColor.ember)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+          Text('查看 ›')
+            .fontSize(WAFont.microSm)
+            .fontColor(WAColor.ember)
+        }
+        .width('100%')
+        .padding({ left: 10, right: 10, top: 7, bottom: 7 })
+        .backgroundColor('#12C74B36')
+        .borderRadius(WASize.cardRadiusXs)
+        .margin({ top: 10 })
+        .onClick(() => {
+          this.onOpenMySurprises();
+        })
       }
     }
     .width('100%')

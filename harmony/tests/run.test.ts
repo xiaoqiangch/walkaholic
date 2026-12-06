@@ -220,7 +220,8 @@ import {
   tierParams,
   trimDiverse,
   angularGap,
-  DIRECTION_TOLERANCE_DEG
+  DIRECTION_TOLERANCE_DEG,
+  searchFailText
 } from '../entry/src/main/ets/core/parity';
 import {
   baiduUrl,
@@ -5105,6 +5106,56 @@ test('到达验证：没有 photoGps 的卡片，cardPhotoGps 返回 undefined',
   const store: WalkaholicStoreApi = await freshStore();
   const card = store.snapshot().profile.cards[0];
   assert.equal(store.cardPhotoGps(card.placeID), undefined);
+});
+
+test('区域偏好：选河边或老城区时加权对应类别，且不淘汰兜底地点', (): void => {
+  const origin: GeoPoint = { latitude: 32.06, longitude: 118.77 };
+  const p1: GeoPoint = offset(origin, 800, 90);
+  const p2: GeoPoint = offset(origin, 800, 120);
+  const riverSpot: PoiCandidate = {
+    id: 'osm-river-1', name: '秦淮河步道', latitude: p1.latitude, longitude: p1.longitude,
+    category: 'river', source: 'osm'
+  };
+  const plazaSpot: PoiCandidate = {
+    id: 'osm-plaza-1', name: '人民小广场', latitude: p2.latitude, longitude: p2.longitude,
+    category: 'plaza', source: 'osm'
+  };
+  const wNear: number = candidateWeight(riverSpot, Mood.Drift, 0, undefined, Area.Near);
+  const wRiver: number = candidateWeight(riverSpot, Mood.Drift, 0, undefined, Area.River);
+  assert.ok(wRiver > wNear, '选河边时河岸类别权重应高于附近/不限');
+
+  // 只有一个不匹配区域的地点时，仍能抽出（不淘汰）
+  const fallback = pickCandidate([plazaSpot], {
+    origin: origin, mood: Mood.Drift, relax: 0,
+    minDistance: 100, maxDistance: 3000, random: 0.5, area: Area.River
+  });
+  assert.ok(fallback !== undefined, '区域只是偏好加权，不应淘汰唯一候选');
+  if (fallback !== undefined) assert.equal(fallback.candidate.id, 'osm-plaza-1');
+});
+
+test('卡片小任务：setCardTaskDone 持久化并刷新本周惊喜值', async (): Promise<void> => {
+  const kv: MemoryKV = new MemoryKV();
+  await initStore(kv, true);
+  const store: WalkaholicStoreApi = getStore();
+  const card = store.snapshot().profile.cards[0];
+  const beforeScore: number = store.snapshot().profile.weeklySurprise;
+  const wasDone: boolean = card.taskDone === true;
+
+  const updated: boolean = store.setCardTaskDone(card.placeID, !wasDone);
+  assert.equal(updated, true);
+  const afterScore: number = store.snapshot().profile.weeklySurprise;
+  assert.equal(afterScore - beforeScore, wasDone ? -5 : 5, '完成/取消小任务应反映在每周惊喜值（±5）');
+
+  // 重启恢复后仍保留
+  await initStore(kv, true);
+  const reloadedCard = getStore().snapshot().profile.cards[0];
+  assert.equal(reloadedCard.taskDone, !wasDone, '重启后小任务完成状态应保留');
+  assert.equal(getStore().setCardTaskDone('non-existent-place', true), false);
+});
+
+test('失败文案：网络失败提示不再提及演示模式', (): void => {
+  const text: string = searchFailText('network');
+  assert.equal(text.indexOf('演示模式'), -1);
 });
 
 // ============================================================

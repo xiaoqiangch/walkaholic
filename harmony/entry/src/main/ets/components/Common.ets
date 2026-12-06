@@ -15,6 +15,8 @@ import {
   WAColor,
   WAFont,
   WASize,
+  WA_DUR_QUICK,
+  WA_EASE,
   rarityBorder,
   rarityColor,
   rarityLabel,
@@ -35,6 +37,7 @@ export struct WaMicroLabel {
       .fontSize(WAFont.micro)
       .fontColor(WAColor.ink3)
       .fontWeight(FontWeight.Medium)
+      .letterSpacing(0.6)
   }
 }
 
@@ -46,7 +49,7 @@ export struct WaSectionHead {
   };
 
   build() {
-    Column({ space: 8 }) {
+    Column({ space: 6 }) {
       Row({ space: 4 }) {
         Text(this.title)
           .fontSize(WAFont.titleSm)
@@ -65,6 +68,8 @@ export struct WaSectionHead {
               .fontColor([WAColor.ink3])
               .renderingStrategy(SymbolRenderingStrategy.SINGLE)
           }
+          .padding({ left: 8, right: 4, top: 2, bottom: 2 })
+          .borderRadius(WASize.chipRadius)
           .onClick(() => {
             this.onTrailingTap();
           })
@@ -80,14 +85,14 @@ export struct WaSectionHead {
           .backgroundColor(WAColor.line)
 
         Row() {
-          Row().width(1).height(8).backgroundColor(WAColor.line)
+          Row().width(1).height(6).backgroundColor(WAColor.ink4)
           Blank()
-          Row().width(1).height(8).backgroundColor(WAColor.line)
+          Row().width(1).height(6).backgroundColor(WAColor.ink4)
         }
         .width('100%')
       }
       .width('100%')
-      .height(8)
+      .height(6)
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
@@ -95,7 +100,7 @@ export struct WaSectionHead {
 }
 
 // ============================================================
-// 按钮（官方规格）
+// 按钮（v5 触感反馈 + 清晰对比度）
 // ============================================================
 
 @Component
@@ -107,6 +112,8 @@ export struct WaPrimaryButton {
   @Prop large: boolean = false;
   onTap: () => void = () => {
   };
+
+  @State private pressed: boolean = false;
 
   build() {
     Button() {
@@ -135,9 +142,21 @@ export struct WaPrimaryButton {
     .height(this.large ? WASize.primaryHeight + 4 : WASize.primaryHeight)
     .width('100%')
     .borderRadius(WASize.cardRadiusSm)
-    .backgroundColor(WAColor.amber)
+    .backgroundColor(this.pressed && this.isActive ? WAColor.amberDeep : WAColor.amber)
+    .shadow({
+      radius: 12,
+      color: this.isActive ? '#243B4CE0' : '#00000000',
+      offsetX: 0,
+      offsetY: 4
+    })
+    .scale({ x: this.pressed && this.isActive ? 0.985 : 1, y: this.pressed && this.isActive ? 0.985 : 1 })
+    .animation({ duration: WA_DUR_QUICK, curve: WA_EASE })
     .enabled(this.isActive)
-    .opacity(this.isActive ? 1 : 0.4)
+    .opacity(this.isActive ? 1 : 0.42)
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) this.pressed = true;
+      if (event.type === TouchType.Up || event.type === TouchType.Cancel) this.pressed = false;
+    })
     .onClick(() => {
       if (this.isActive) {
         this.onTap();
@@ -154,6 +173,8 @@ export struct WaQuietButton {
   onTap: () => void = () => {
   };
 
+  @State private pressed: boolean = false;
+
   build() {
     Button() {
       Text(this.title)
@@ -168,8 +189,19 @@ export struct WaQuietButton {
     .width('100%')
     .borderRadius(WASize.cardRadiusSm)
     .backgroundColor(this.bordered ? WAColor.paper2 : Color.Transparent)
+    .border({
+      width: this.bordered ? 1 : 0,
+      color: WAColor.line,
+      radius: WASize.cardRadiusSm
+    })
+    .scale({ x: this.pressed && this.isActive ? 0.985 : 1, y: this.pressed && this.isActive ? 0.985 : 1 })
+    .animation({ duration: WA_DUR_QUICK, curve: WA_EASE })
     .enabled(this.isActive)
-    .opacity(this.isActive ? 1 : 0.4)
+    .opacity(this.isActive ? 1 : 0.42)
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) this.pressed = true;
+      if (event.type === TouchType.Up || event.type === TouchType.Cancel) this.pressed = false;
+    })
     .onClick(() => {
       if (this.isActive) {
         this.onTap();
@@ -189,6 +221,8 @@ export struct WaPill {
   onTap: () => void = () => {
   };
 
+  @State private pressed: boolean = false;
+
   build() {
     Button() {
       Text(this.text)
@@ -204,6 +238,12 @@ export struct WaPill {
       width: 1,
       color: this.selected ? WAColor.amberBorder : Color.Transparent,
       radius: WASize.chipRadius
+    })
+    .scale({ x: this.pressed ? 0.96 : 1, y: this.pressed ? 0.96 : 1 })
+    .animation({ duration: WA_DUR_QUICK, curve: WA_EASE })
+    .onTouch((event: TouchEvent) => {
+      if (event.type === TouchType.Down) this.pressed = true;
+      if (event.type === TouchType.Up || event.type === TouchType.Cancel) this.pressed = false;
     })
     .onClick(() => {
       this.onTap();
@@ -229,6 +269,7 @@ export struct WaRarityBadge {
     }
     .padding({ left: 8, right: 8, top: 3, bottom: 3 })
     .backgroundColor(raritySoft(this.rarity))
+    .border({ width: 1, color: rarityBorder(this.rarity), radius: WASize.chipRadius })
     .borderRadius(WASize.chipRadius)
   }
 }
@@ -275,7 +316,7 @@ export struct WaStatsRow {
       }, (item: StatItem) => item.label)
     }
     .width('100%')
-    .padding({ top: 14, bottom: 14 })
+    .padding({ top: 15, bottom: 15 })
     .backgroundColor(WAColor.paper)
     .borderRadius(WASize.cardRadius)
     .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
@@ -286,7 +327,7 @@ export struct WaStatsRow {
 export struct WaProgressBar {
   @Prop progress: number = 0;
   @Prop barColor: string = WAColor.amber;
-  @Prop trackColor: string = '#1A182431';
+  @Prop trackColor: string = WAColor.line;
   @Prop barHeight: number = 4;
 
   build() {
@@ -350,11 +391,18 @@ export struct WaEmptyState {
 
   build() {
     Column({ space: 10 }) {
-      WaIcon({
-        name: this.iconName,
-        iconSize: 40,
-        color: WAColor.ink4
-      })
+      Stack({ alignContent: Alignment.Center }) {
+        Circle()
+          .width(64)
+          .height(64)
+          .fill(WAColor.paper2)
+
+        WaIcon({
+          name: this.iconName,
+          iconSize: 28,
+          color: WAColor.ink3
+        })
+      }
 
       Text(this.title)
         .fontSize(WAFont.body)
@@ -366,6 +414,7 @@ export struct WaEmptyState {
           .fontSize(WAFont.bodySm)
           .fontColor(WAColor.ink3)
           .textAlign(TextAlign.Center)
+          .lineHeight(20)
       }
 
       if (this.actionText.length > 0) {

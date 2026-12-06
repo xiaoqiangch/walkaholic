@@ -153,10 +153,11 @@ export struct RevealView {
     // 这张卡是否已经收过：关掉揭晓再进来时必须还原成「去看看图鉴」，
     // 否则按钮又变回「收进图鉴」，点下去只会得到一句「已经在图鉴里了」。
     const placeID: string = this.currentPlaceID();
-    if (placeID.length > 0 && !this.hasCollected) {
+    if (placeID.length > 0) {
       for (let i = 0; i < this.snapshot.profile.cards.length; i += 1) {
         if (this.snapshot.profile.cards[i].placeID === placeID) {
           this.hasCollected = true;
+          this.taskDone = this.snapshot.profile.cards[i].taskDone;
           break;
         }
       }
@@ -970,6 +971,9 @@ export struct RevealView {
       // 验证凭证（照片 EXIF 坐标 + 距离）
       this.attachGpsIfVerified(placeID);
     }
+    if (this.taskDone) {
+      getStore().setCardTaskDone(result.card.placeID, true);
+    }
     this.load();
     this.onChanged();
 
@@ -1016,7 +1020,17 @@ export struct RevealView {
     if (this.collecting) {
       return;
     }
-    this.taskDone = !this.taskDone;
+    const nextDone: boolean = !this.taskDone;
+    this.taskDone = nextDone;
+    const placeID: string = this.currentPlaceID();
+    if (placeID.length > 0 && this.hasCollected) {
+      getStore().setCardTaskDone(placeID, nextDone);
+      this.load();
+      this.onChanged();
+      this.showToast(nextDone ? '小任务完成 · 惊喜值 +5' : '已取消完成', 'checkmark_circle');
+    } else if (nextDone) {
+      this.showToast('小任务完成，收录后会一起记下', 'checkmark_circle');
+    }
   }
 
   // ============================================================
@@ -1153,10 +1167,10 @@ export struct RevealView {
   taskCard(place: Place) {
     Row({ space: 10 }) {
       Column({ space: 3 }) {
-        Row({ space: 3 }) {
-          SymbolGlyph($r('sys.symbol.warning'))
+        Row({ space: 4 }) {
+          SymbolGlyph($r(this.taskDone ? 'sys.symbol.checkmark_circle' : 'sys.symbol.flag'))
             .fontSize(WAFont.micro)
-            .fontColor([WAColor.gold])
+            .fontColor([this.taskDone ? WAColor.teal : WAColor.amberDeep])
             .renderingStrategy(SymbolRenderingStrategy.SINGLE)
           WaMicroLabel({ text: '小任务' })
         }
@@ -1172,10 +1186,11 @@ export struct RevealView {
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
 
-      Text(this.taskDone ? '已完成' : '完成')
+      Text(this.taskDone ? '已完成 ✓' : '去完成')
         .fontSize(WAFont.micro)
+        .fontWeight(FontWeight.Medium)
         .fontColor(this.taskDone ? WAColor.teal : WAColor.amberDeep)
-        .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+        .padding({ left: 9, right: 9, top: 5, bottom: 5 })
         .backgroundColor(this.taskDone ? WAColor.tealSoft : WAColor.amberSoft)
         .borderRadius(WASize.chipRadius)
         .onClick(() => {
@@ -1326,7 +1341,7 @@ export struct RevealView {
           Text(this.hasCollected ? '去看看图鉴' : '收进图鉴')
             .fontSize(WAFont.bodySm)
             .fontWeight(FontWeight.Medium)
-            .fontColor(WAColor.ink)
+            .fontColor(WAColor.iconOnBrand)
             .maxLines(1)
         }
         .type(ButtonType.Capsule)
@@ -1392,7 +1407,7 @@ export struct RevealView {
       Circle()
         .width(360)
         .height(360)
-        .fill('#14E89C4C')
+        .fill('#1A3B4CE0')
         .blur(60)
         .translate({ x: this.winWidth * 0.25, y: -80 })
 

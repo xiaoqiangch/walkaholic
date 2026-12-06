@@ -41,7 +41,6 @@ export struct WaSearchFailedPanel {
           .fontSize(WAFont.title)
           .fontColor([WAColor.gold])
           .renderingStrategy(SymbolRenderingStrategy.SINGLE)
-          .fontSize(WAFont.title)
         Text('没找到真实地点，这次不抽了')
           .fontSize(WAFont.titleSm)
           .fontWeight(FontWeight.Medium)
@@ -235,7 +234,7 @@ export struct WaManualLocationSheet {
         Button() {
           Text(this.busy ? '查找中…' : '用这个位置')
             .fontSize(WAFont.caption)
-            .fontColor(WAColor.ink)
+            .fontColor(WAColor.iconOnBrand)
         }
         .type(ButtonType.Capsule)
         .height(42)

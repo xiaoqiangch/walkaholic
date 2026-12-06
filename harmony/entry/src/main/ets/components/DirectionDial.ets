@@ -35,6 +35,11 @@ const DIRECTIONS: DialDirection[] = [
   { bearing: 270, label: '西' }
 ];
 
+const DIAL_TICKS: number[] = [
+  0, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165,
+  180, 195, 210, 225, 240, 255, 270, 285, 300, 315, 330, 345
+];
+
 @Component
 export struct DirectionDial {
   /** 罗盘直径；首页按可用宽度给 */
@@ -107,14 +112,20 @@ export struct DirectionDial {
       Text(dir.label)
         .fontSize(WAFont.titleSm)
         .fontWeight(FontWeight.Bold)
-        .fontColor(WAColor.amber)
+        .fontColor(dir.bearing === 0 ? WAColor.amber : WAColor.ink)
     }
     .width(this.dirButtonSize())
     .height(this.dirButtonSize())
     .justifyContent(FlexAlign.Center)
     .borderRadius(this.dirButtonSize() / 2)
-    .backgroundColor(WAColor.paper)
-    .border({ width: 1, color: WAColor.amberBorder })
+    .backgroundColor(this.pressedBearing === dir.bearing ? WAColor.amberSoft : WAColor.paper)
+    .border({
+      width: dir.bearing === 0 || this.pressedBearing === dir.bearing ? 1.5 : 1,
+      color: dir.bearing === 0 || this.pressedBearing === dir.bearing
+        ? WAColor.amberBorder
+        : WAColor.line
+    })
+    .shadow({ radius: 10, color: WAColor.shadowSoft, offsetX: 0, offsetY: 3 })
     // 反向旋转抵消父级旋转：按钮「位置」跟着罗盘转到真实方位，但文字始终正着
     .rotate({ angle: this.counterAngle() })
     .scale({ x: this.pressedBearing === dir.bearing ? 0.91 : 1, y: this.pressedBearing === dir.bearing ? 0.91 : 1 })
@@ -179,19 +190,19 @@ export struct DirectionDial {
     .accessibilityText(this.hasActiveSession ? '继续上次的旅程' : '在当前位置埋一个盲盒')
   }
 
-  /** 罗盘刻度：8 个方位各一小段，主方位（四正）稍长 */
+  /** 罗盘刻度：24 格精密分度（四正靛蓝 9vp / 四隅 6vp / 细分 4vp） */
   @Builder
   tick(angleDeg: number, isCardinal: boolean) {
     Column()
-      .width(2)
-      .height(isCardinal ? 9 : 5)
+      .width(isCardinal ? 2 : 1.5)
+      .height(isCardinal ? 9 : (angleDeg % 45 === 0 ? 6 : 4))
       .borderRadius(1)
-      .backgroundColor(isCardinal ? WAColor.amberBorder : WAColor.line)
+      .backgroundColor(isCardinal ? WAColor.amber : (angleDeg % 45 === 0 ? WAColor.ink3 : WAColor.line))
       .position({
-        x: this.dialSize / 2 - 1 + Math.sin((angleDeg * Math.PI) / 180) *
-          (this.dialSize / 2 - (isCardinal ? 5 : 3)),
-        y: this.dialSize / 2 - (isCardinal ? 9 : 5) / 2 - Math.cos((angleDeg * Math.PI) / 180) *
-          (this.dialSize / 2 - (isCardinal ? 5 : 3))
+        x: this.dialSize / 2 - (isCardinal ? 1 : 0.75) + Math.sin((angleDeg * Math.PI) / 180) *
+          (this.dialSize / 2 - (isCardinal ? 5 : 3.5)),
+        y: this.dialSize / 2 - (isCardinal ? 9 : (angleDeg % 45 === 0 ? 6 : 4)) / 2 -
+          Math.cos((angleDeg * Math.PI) / 180) * (this.dialSize / 2 - (isCardinal ? 5 : 3.5))
       })
       .rotate({ angle: angleDeg })
   }
@@ -200,26 +211,34 @@ export struct DirectionDial {
   @Builder
   rotatingDial() {
     Stack({ alignContent: Alignment.Center }) {
-      // ⓪ 罗盘刻度（八个方位，先画在最底层）
-      ForEach([0, 45, 90, 135, 180, 225, 270, 315], (deg: number) => {
+      // ⓪ 罗盘精密刻度（24 格分度）
+      ForEach(DIAL_TICKS, (deg: number) => {
         this.tick(deg, deg % 90 === 0)
       }, (deg: number) => 'tick' + String(deg))
 
-      // ① 外圈虚线轨道
+      // ① 外圈细虚线轨道
       Circle()
         .width(this.dialSize)
         .height(this.dialSize)
         .fill(Color.Transparent)
         .stroke(WAColor.line)
         .strokeWidth(1)
-        .strokeDashArray([4, 5])
+        .strokeDashArray([3, 5])
 
-      // ② 内圈浅底（让中间按钮浮起来）
+      // ② 中圈定位实线环
       Circle()
-        .width(this.dialSize * 0.62)
-        .height(this.dialSize * 0.62)
-        .fill(WAColor.paperHalf)
+        .width(this.dialSize * 0.81)
+        .height(this.dialSize * 0.81)
+        .fill(Color.Transparent)
         .stroke(WAColor.lineSoft)
+        .strokeWidth(1)
+
+      // ③ 内圈浅灰测绘凹槽（让中间按钮浮起来）
+      Circle()
+        .width(this.dialSize * 0.58)
+        .height(this.dialSize * 0.58)
+        .fill(WAColor.paper2)
+        .stroke(WAColor.line)
         .strokeWidth(1)
 
       // ③ 四个方向键（@Builder 不能直接挂 .position，包一层 Stack 再定位）

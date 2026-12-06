@@ -17,7 +17,7 @@
 import { KeyValueStore } from './contract';
 import { HttpClient, MapKeys, SourceReport, emptyKeys } from './http';
 import { RoutePolyline } from './contract';
-import { ExploreScope, GeoPoint, Mood, Place, WalkDuration } from './types';
+import { Area, ExploreScope, GeoPoint, Mood, Place, WalkDuration } from './types';
 import { DayMoment } from './moment';
 import {
   CuratedPoi,
@@ -63,6 +63,8 @@ export interface QuestStartInput {
   moment?: DayMoment;
   /** 方向偏好（度，0=北 90=东 180=南 270=西）；主界面四向按钮传值 */
   direction?: number;
+  /** 区域偏好（附近 / 河边 / 老城区） */
+  area?: Area;
 }
 
 /** 抽盒准备结果 */
@@ -186,7 +188,8 @@ export async function prepareQuest(
     scope: input.scope,
     excludedPlaceIDs: input.excludedPlaceIDs,
     moment: input.moment,
-    direction: input.direction
+    direction: input.direction,
+    area: input.area
   };
   let outcome: SearchOutcome;
   if (startTier >= 1) {

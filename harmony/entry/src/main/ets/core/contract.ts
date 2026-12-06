@@ -253,6 +253,8 @@ export interface WalkaholicStoreApi {
   cardPhotoGps(placeID: string): CardPhotoGps | undefined;
   /** 这张卡到达时拍的照片；没有返回 undefined */
   cardPhoto(placeID: string): CardPhoto | undefined;
+  /** 标记/取消某张卡片的小任务完成状态并重算本周惊喜值 */
+  setCardTaskDone(placeID: string, done: boolean): boolean;
 
   // ---------- 远端惊喜 / 回执 ----------
   /** 服务端回来的附近惊喜合并进本机（远端条目整体替换） */

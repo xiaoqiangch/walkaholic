@@ -1,0 +1,16 @@
+{
+  "name": "walkaholic",
+  "version": "0.1.0",
+  "private": true,
+  "description": "步迷 Walkaholic — Web PWA、账号服务与兴趣点管理后台",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "build": "node --check server.mjs && node --check account/server/index.mjs && node --check admin/server/index.mjs",
+    "lint": "node --check server.mjs && node --check account/server/index.mjs && node --check admin/server/index.mjs && node --check prototype/web/app.js",
+    "test": "node --test account/tests/ && node --test admin/tests/"
+  }
+}

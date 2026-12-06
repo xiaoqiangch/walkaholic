@@ -15,7 +15,7 @@
  * 三档都没有更好的，才用它（绝不编造）。
  */
 
-import { GeoPoint, Mood, Place, ExploreScope, WalkDuration } from './types';
+import { Area, GeoPoint, Mood, Place, ExploreScope, WalkDuration } from './types';
 import { HttpClient, MapKeys, SourceReport, errorText } from './http';
 import { PoiCandidate, isDullCandidate, pickCandidate, roamRange, tierParams, MIN_PLACE_DISTANCE_METERS, TierParams, expandParams, EXPAND_MAX_STEPS, exclusionKeys } from './parity';
 import { nearby, roamNearby } from './providers';
@@ -156,7 +156,8 @@ export function pickCurated(
   maxDistance: number,
   random: number,
   direction?: number,
-  excludedPlaceIDs?: string[]
+  excludedPlaceIDs?: string[],
+  area?: Area
 ): CuratedPoi | undefined {
   const excluded: Set<string> = exclusionKeys(excludedPlaceIDs);
   const candidates: PoiCandidate[] = [];
@@ -177,7 +178,8 @@ export function pickCurated(
     minDistance: minDistance,
     maxDistance: maxDistance,
     random: random,
-    direction: direction
+    direction: direction,
+    area: area
   });
   if (picked === undefined) return undefined;
   // 找回原始策展对象（保留 why/task/hints 等扩展字段）
@@ -241,6 +243,8 @@ export interface FindOptions {
   limit?: number;
   /** 方向偏好（度，0=北 90=东 180=南 270=西）；主界面四向按钮传值 */
   direction?: number;
+  /** 区域偏好（附近 / 河边 / 老城区） */
+  area?: Area;
 }
 
 // ============================================================
@@ -310,7 +314,7 @@ function pickFromPool(
 
   // ① 策展数据优先（人工审核过的最可靠；纯本地，不发请求）
   const curatedPick: CuratedPoi | undefined = pickCurated(
-    curated, origin, mood, relax, minDistance, maxDistance, random, options.direction, excluded
+    curated, origin, mood, relax, minDistance, maxDistance, random, options.direction, excluded, options.area
   );
   if (curatedPick !== undefined) {
     const attempt: TierAttempt = {
@@ -331,7 +335,8 @@ function pickFromPool(
     random: random,
     excludedIDs: excluded,
     moment: moment,
-    direction: options.direction
+    direction: options.direction,
+    area: options.area
   });
 
   if (picked === undefined) {

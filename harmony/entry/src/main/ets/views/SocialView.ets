@@ -89,6 +89,10 @@ export struct SocialView {
   }
 
   private copyCode(): void {
+    if (this.snapshot.togetherCode.length === 0) {
+      waToast('先开第一个盲盒，解锁同频码');
+      return;
+    }
     waCopyText(this.snapshot.togetherCode).then(() => {
       waToast('已复制同频码');
     });
@@ -114,19 +118,22 @@ export struct SocialView {
 
       Blank()
 
-      Button() {
-        Text('同频')
-          .fontSize(WAFont.caption)
-          .fontColor(WAColor.ink2)
+      if (this.snapshot.togetherCode.length > 0) {
+        Row({ space: 5 }) {
+          Circle()
+            .width(6)
+            .height(6)
+            .fill(WAColor.teal)
+          Text('今晚同频中')
+            .fontSize(WAFont.microSm)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(WAColor.teal)
+        }
+        .height(28)
+        .padding({ left: 10, right: 10 })
+        .backgroundColor(WAColor.tealSoft)
+        .borderRadius(WASize.chipRadius)
       }
-      .type(ButtonType.Capsule)
-      .height(30)
-      .padding({ left: 14, right: 14 })
-      .backgroundColor(WAColor.paper)
-      .border({ width: 1, color: WAColor.line, radius: WASize.chipRadius })
-      .onClick(() => {
-        this.copyCode();
-      })
     }
     .width('100%')
   }
@@ -144,7 +151,6 @@ export struct SocialView {
           .fontSize(WASize.iconSizeSm)
           .fontColor([WAColor.ink2])
           .renderingStrategy(SymbolRenderingStrategy.SINGLE)
-          .fontSize(16)
       }
       .width('100%')
 
@@ -155,27 +161,43 @@ export struct SocialView {
         .margin({ top: 4 })
 
       Row({ space: 12 }) {
-        Text(this.snapshot.togetherCode.length > 0 ? this.snapshot.togetherCode : '— — — — — —')
-          .fontSize(26)
+        Text(this.snapshot.togetherCode.length > 0 ? this.snapshot.togetherCode : '开一盒解锁')
+          .fontSize(this.snapshot.togetherCode.length > 0 ? 26 : WAFont.titleMd)
           .fontWeight(FontWeight.Medium)
-          .fontColor(WAColor.ink)
-          .letterSpacing(6)
+          .fontColor(this.snapshot.togetherCode.length > 0 ? WAColor.ink : WAColor.ink3)
+          .letterSpacing(this.snapshot.togetherCode.length > 0 ? 6 : 0)
 
         Blank()
 
-        Button() {
-          Text('复制')
-            .fontSize(WAFont.captionSm)
-            .fontColor(WAColor.ink)
+        if (this.snapshot.togetherCode.length > 0) {
+          Button() {
+            Text('复制')
+              .fontSize(WAFont.captionSm)
+              .fontColor(WAColor.amberDeep)
+          }
+          .type(ButtonType.Capsule)
+          .height(30)
+          .padding({ left: 14, right: 14 })
+          .backgroundColor(WAColor.amberSoft)
+          .border({ width: 1, color: WAColor.amberBorder, radius: WASize.chipRadius })
+          .onClick(() => {
+            this.copyCode();
+          })
+        } else {
+          Button() {
+            Text('开一个盲盒')
+              .fontSize(WAFont.captionSm)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(WAColor.iconOnBrand)
+          }
+          .type(ButtonType.Capsule)
+          .height(30)
+          .padding({ left: 14, right: 14 })
+          .backgroundColor(WAColor.amber)
+          .onClick(() => {
+            this.onOpenSetup();
+          })
         }
-        .type(ButtonType.Capsule)
-        .height(30)
-        .padding({ left: 14, right: 14 })
-        .backgroundColor('#B3FFFFFF')
-        .border({ width: 1, color: WAColor.amberBorder, radius: WASize.chipRadius })
-        .onClick(() => {
-          this.copyCode();
-        })
       }
       .width('100%')
       .margin({ top: 12 })
@@ -199,10 +221,16 @@ export struct SocialView {
   boardRow(entry: LeaderboardEntry) {
     Row({ space: 12 }) {
       Text(String(this.rankOf(entry)))
-        .fontSize(WAFont.titleSm)
+        .fontSize(WAFont.captionSm)
         .fontWeight(FontWeight.Medium)
-        .fontColor(this.rankOf(entry) <= 3 ? WAColor.amberDeep : WAColor.ink3)
-        .width(22)
+        .fontColor(this.rankOf(entry) === 1 ? WAColor.iconOnBrand
+          : (this.rankOf(entry) <= 3 ? WAColor.amberDeep : WAColor.ink3))
+        .textAlign(TextAlign.Center)
+        .width(24)
+        .height(24)
+        .backgroundColor(this.rankOf(entry) === 1 ? WAColor.amber
+          : (this.rankOf(entry) <= 3 ? WAColor.amberSoftStrong : Color.Transparent))
+        .borderRadius(12)
 
       Text(entry.emoji)
         .fontSize(18)

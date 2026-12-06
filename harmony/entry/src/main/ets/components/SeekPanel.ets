@@ -17,8 +17,8 @@ import { common } from '@kit.AbilityKit';
 import { BuriedSurprise, GeoPoint, PHOTO_PASS_THRESHOLD, SurpriseFindResult } from '../core/types';
 import { demoSimilarity, similarity, verdict } from '../core/surprise';
 import { getStore } from '../core/store';
-import { AccountConfig, isLoggedIn, readAccountConfig } from '../core/account';
-import { claimSurprise, claimSurpriseRemote, RemoteClaimOutcome } from '../core/surpriseRemote';
+import { readAccountConfig } from '../core/account';
+import { claimSurpriseRemote } from '../core/surpriseRemote';
 import { HttpClient } from '../core/http';
 import { KeyValueStore } from '../core/contract';
 import { PickedPhoto, pickAndAdoptPhoto, readPhotoAsBase64, takeAndAdoptPhoto } from './PhotoPick';
@@ -274,16 +274,6 @@ export struct WaSeekPanel {
     this.onChanged();
   }
 
-  private async claimRemote(): Promise<void> {
-    if (this.http === undefined || this.kv === undefined) return;
-    const config = readAccountConfig(this.kv);
-    if (!isLoggedIn(config)) return;
-    const ok: boolean = await claimSurprise(this.http, config, this.kv, this.surpriseID);
-    if (!ok) {
-      this.resultVerdict = '服务器上这条已被别人抢先找到（本机仍记为找到）';
-    }
-  }
-
   private resetResult(): void {
     this.resultScore = -1;
     this.resultPassed = false;
@@ -419,10 +409,9 @@ export struct WaSeekPanel {
 
       if (!this.isUnlocked(index)) {
         SymbolGlyph($r('sys.symbol.lock'))
-          .fontSize(WAFont.caption)
+          .fontSize(WAFont.microSm)
           .fontColor([WAColor.ink3])
           .renderingStrategy(SymbolRenderingStrategy.SINGLE)
-          .fontSize(WAFont.microSm)
       }
     }
     .width('100%')

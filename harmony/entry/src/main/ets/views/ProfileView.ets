@@ -17,6 +17,7 @@
 import { AppSnapshot } from '../core/contract';
 import { Achievement } from '../core/types';
 import {
+  WaMicroLabel,
   WaProgressBar,
   WaStatsRow,
   WaToastBar,
@@ -74,8 +75,8 @@ export struct ProfileView {
   };
 
   @State private snapshot: AppSnapshot = emptySnapshot();
-  @State private soundOn: boolean = true;
-  @State private hapticOn: boolean = true;
+  @StorageLink('waSoundOn') private soundOn: boolean = true;
+  @StorageLink('waHapticOn') private hapticOn: boolean = true;
   /** 地图朝向：true=跟随我转身；false=固定北朝上（全局持久化） */
   @StorageLink('mapFollowsHeading') private mapFollowsHeading: boolean = true;
   @State private modal: string = '';
@@ -189,7 +190,7 @@ export struct ProfileView {
       getStore().reset(Date.now());
       this.load();
       this.onChanged();
-      this.showToast('演示数据已清除');
+      this.showToast('探索数据已重置');
     } catch (err) {
       this.showToast('清除失败，再试一次。');
     }
@@ -561,7 +562,7 @@ export struct ProfileView {
         .width(48)
         .height(48)
         .backgroundColor(achievement.unlockedAt !== undefined ? WAColor.amberSoftStrong : WAColor.paper2)
-        .borderRadius(WASize.cardRadius)
+        .borderRadius(24)
         .border({
           width: 1,
           color: achievement.unlockedAt !== undefined ? WAColor.amberBorder : WAColor.line,
@@ -639,8 +640,8 @@ export struct ProfileView {
         this.modal = 'privacy';
       } else if (title === '关于') {
         this.modal = 'about';
-      } else if (title === '清除演示数据') {
-        this.clearDemoData();
+      } else if (title === '清除全部探索数据') {
+        this.modal = 'confirmReset';
       }
     })
   }
@@ -690,104 +691,129 @@ export struct ProfileView {
 
   @Builder
   settingsCard() {
-    Column({ space: 0 }) {
-      Row({ space: 12 }) {
-        Text('音效')
-          .fontSize(WAFont.bodySm)
-          .fontColor(WAColor.ink)
-        Blank()
-        Toggle({ type: ToggleType.Switch, isOn: this.soundOn })
-          .selectedColor(WAColor.amberDeep)
-          .onChange((isOn: boolean) => {
-            this.soundOn = isOn;
-          })
-      }
-      .width('100%')
-      .padding({ left: 16, right: 16, top: 9, bottom: 9 })
-
-      Divider().strokeWidth(1).color(WAColor.line)
-
-      Row({ space: 12 }) {
-        Text('触感')
-          .fontSize(WAFont.bodySm)
-          .fontColor(WAColor.ink)
-        Blank()
-        Toggle({ type: ToggleType.Switch, isOn: this.hapticOn })
-          .selectedColor(WAColor.amberDeep)
-          .onChange((isOn: boolean) => {
-            this.hapticOn = isOn;
-          })
-      }
-
-      Divider().strokeWidth(1).color(WAColor.line)
-
-      Row({ space: 12 }) {
-        Column({ space: 2 }) {
-          Text('地图跟随我转身')
-            .fontSize(WAFont.bodySm)
-            .fontColor(WAColor.ink)
-          Text(this.mapFollowsHeading ? '开 · 转身地图会转' : '关 · 地图固定北朝上')
-            .fontSize(WAFont.micro)
-            .fontColor(WAColor.ink3)
+    Column({ space: 14 }) {
+      // 分组一：足迹与惊喜
+      Column({ space: 6 }) {
+        WaMicroLabel({ text: '探索记录' })
+        Column({ space: 0 }) {
+          this.cityMapRow()
+          Divider().strokeWidth(1).color(WAColor.line)
+          this.mySurprisesRow()
         }
-        .alignItems(HorizontalAlign.Start)
+        .width('100%')
+        .backgroundColor(WAColor.paper)
+        .borderRadius(WASize.cardRadius)
+        .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .width('100%')
 
-        Blank()
+      // 分组二：偏好设置
+      Column({ space: 6 }) {
+        WaMicroLabel({ text: '偏好与数据源' })
+        Column({ space: 0 }) {
+          Row({ space: 12 }) {
+            Text('音效')
+              .fontSize(WAFont.bodySm)
+              .fontColor(WAColor.ink)
+            Blank()
+            Toggle({ type: ToggleType.Switch, isOn: this.soundOn })
+              .selectedColor(WAColor.amberDeep)
+              .onChange((isOn: boolean) => {
+                this.soundOn = isOn;
+              })
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 9, bottom: 9 })
 
-        Toggle({ type: ToggleType.Switch, isOn: this.mapFollowsHeading })
-          .selectedColor(WAColor.amberDeep)
-          .onChange((isOn: boolean) => {
-            this.mapFollowsHeading = isOn;
+          Divider().strokeWidth(1).color(WAColor.line)
+
+          Row({ space: 12 }) {
+            Text('触感')
+              .fontSize(WAFont.bodySm)
+              .fontColor(WAColor.ink)
+            Blank()
+            Toggle({ type: ToggleType.Switch, isOn: this.hapticOn })
+              .selectedColor(WAColor.amberDeep)
+              .onChange((isOn: boolean) => {
+                this.hapticOn = isOn;
+              })
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 9, bottom: 9 })
+
+          Divider().strokeWidth(1).color(WAColor.line)
+
+          Row({ space: 12 }) {
+            Column({ space: 2 }) {
+              Text('地图跟随我转身')
+                .fontSize(WAFont.bodySm)
+                .fontColor(WAColor.ink)
+              Text(this.mapFollowsHeading ? '开 · 转身地图会转' : '关 · 地图固定北朝上')
+                .fontSize(WAFont.micro)
+                .fontColor(WAColor.ink3)
+            }
+            .alignItems(HorizontalAlign.Start)
+
+            Blank()
+
+            Toggle({ type: ToggleType.Switch, isOn: this.mapFollowsHeading })
+              .selectedColor(WAColor.amberDeep)
+              .onChange((isOn: boolean) => {
+                this.mapFollowsHeading = isOn;
+              })
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 9, bottom: 9 })
+
+          Divider().strokeWidth(1).color(WAColor.line)
+
+          // 数据源（parity.md §1：Key 后台统一下发，这里只展示状态）
+          Row({ space: 12 }) {
+            Text('数据源')
+              .fontSize(WAFont.bodySm)
+              .fontColor(WAColor.ink)
+            Blank()
+            Text('高德 / 百度 / OSM / 维基')
+              .fontSize(WAFont.captionSm)
+              .fontColor(WAColor.ink3)
+            Text('›')
+              .fontSize(WAFont.caption)
+              .fontColor(WAColor.ink3)
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+          .onClick(() => {
+            this.onOpenDataSource();
           })
+        }
+        .width('100%')
+        .backgroundColor(WAColor.paper)
+        .borderRadius(WASize.cardRadius)
+        .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
       }
+      .alignItems(HorizontalAlign.Start)
       .width('100%')
-      .padding({ left: 16, right: 16, top: 9, bottom: 9 })
 
-      Divider().strokeWidth(1).color(WAColor.line)
-
-      // 数据源（parity.md §1：Key 后台统一下发，这里只展示状态）
-      Row({ space: 12 }) {
-        Text('数据源')
-          .fontSize(WAFont.bodySm)
-          .fontColor(WAColor.ink)
-        Blank()
-        Text('高德 / 百度 / OSM / 维基')
-          .fontSize(WAFont.captionSm)
-          .fontColor(WAColor.ink3)
-        Text('›')
-          .fontSize(WAFont.caption)
-          .fontColor(WAColor.ink3)
+      // 分组三：隐私与数据管理
+      Column({ space: 6 }) {
+        WaMicroLabel({ text: '数据与关于' })
+        Column({ space: 0 }) {
+          this.settingRow('隐私与安全', false)
+          Divider().strokeWidth(1).color(WAColor.line)
+          this.settingRow('关于', false)
+          Divider().strokeWidth(1).color(WAColor.line)
+          this.settingRow('清除全部探索数据', true)
+        }
+        .width('100%')
+        .backgroundColor(WAColor.paper)
+        .borderRadius(WASize.cardRadius)
+        .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
       }
+      .alignItems(HorizontalAlign.Start)
       .width('100%')
-      .padding({ left: 16, right: 16, top: 14, bottom: 14 })
-      .onClick(() => {
-        this.onOpenDataSource();
-      })
-
-      Divider().strokeWidth(1).color(WAColor.line)
-
-      this.cityMapRow()
-
-      Divider().strokeWidth(1).color(WAColor.line)
-
-      this.mySurprisesRow()
-
-      Divider().strokeWidth(1).color(WAColor.line)
-
-      this.settingRow('隐私与安全', false)
-
-      Divider().strokeWidth(1).color(WAColor.line)
-
-      this.settingRow('清除演示数据', true)
-
-      Divider().strokeWidth(1).color(WAColor.line)
-
-      this.settingRow('关于', false)
     }
     .width('100%')
-    .backgroundColor(WAColor.paperTranslucent)
-    .borderRadius(WASize.cardRadius)
-    .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
   }
 
   @Builder
@@ -802,7 +828,9 @@ export struct ProfileView {
         })
 
       Column({ space: 12 }) {
-        Text(this.modal === 'privacy' ? '隐私与安全' : '关于步迷')
+        Text(this.modal === 'privacy'
+          ? '隐私与安全'
+          : (this.modal === 'confirmReset' ? '确定清除探索数据？' : '关于步迷'))
           .fontSize(WAFont.titleMd)
           .fontWeight(FontWeight.Medium)
           .fontColor(WAColor.ink)
@@ -810,31 +838,70 @@ export struct ProfileView {
 
         Text(this.modal === 'privacy'
           ? '位置只在本地判断距离，不上传；照片与卡片都留在你的手机里。目的地在你到达前不会显示。'
-          : '步迷 Walkaholic 0.3 · 原型\n不看见终点，才看得见路。')
+          : (this.modal === 'confirmReset'
+            ? '会清空本地已收录卡片、足迹和未上传惊喜，这个操作不能撤销。'
+            : '步迷 Walkaholic 0.3\n不看见终点，才看得见路。'))
           .fontSize(WAFont.caption)
           .fontColor(WAColor.ink2)
           .lineHeight(22)
           .width('100%')
 
-        Button() {
-          Text('知道了')
-            .fontSize(WAFont.caption)
-            .fontColor(WAColor.ink)
+        if (this.modal === 'confirmReset') {
+          Row({ space: 10 }) {
+            Button() {
+              Text('再想想')
+                .fontSize(WAFont.caption)
+                .fontColor(WAColor.ink2)
+            }
+            .type(ButtonType.Capsule)
+            .height(40)
+            .layoutWeight(1)
+            .backgroundColor(WAColor.paper2)
+            .border({ width: 1, color: WAColor.line, radius: WASize.chipRadius })
+            .onClick(() => {
+              this.modal = '';
+            })
+
+            Button() {
+              Text('确定清除')
+                .fontSize(WAFont.caption)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(WAColor.iconOnBrand)
+            }
+            .type(ButtonType.Capsule)
+            .height(40)
+            .layoutWeight(1)
+            .backgroundColor(WAColor.ember)
+            .onClick(() => {
+              this.modal = '';
+              this.clearDemoData();
+            })
+          }
+          .width('100%')
+        } else {
+          Button() {
+            Text('知道了')
+              .fontSize(WAFont.caption)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(WAColor.iconOnBrand)
+          }
+          .type(ButtonType.Capsule)
+          .height(40)
+          .width('100%')
+          .backgroundColor(WAColor.amber)
+          .onClick(() => {
+            this.modal = '';
+          })
         }
-        .type(ButtonType.Capsule)
-        .height(40)
-        .width('100%')
-        .backgroundColor(WAColor.amber)
-        .onClick(() => {
-          this.modal = '';
-        })
       }
       .width('100%')
+      .constraintSize({ maxWidth: 380 })
       .padding(20)
       .backgroundColor(WAColor.paper)
       .borderRadius(WASize.cardRadius)
       .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
       .shadow({ radius: 24, color: WAColor.shadowLift, offsetX: 0, offsetY: 16 })
+      .margin({ left: 24, right: 24 })
     }
     .width('100%')
     .height('100%')

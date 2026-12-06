@@ -1302,10 +1302,9 @@ export struct JourneyView {
 
       Row({ space: 5 }) {
         SymbolGlyph($r('sys.symbol.eye'))
-          .fontSize(WAFont.caption)
+          .fontSize(WAFont.microSm)
           .fontColor([WAColor.ink3])
           .renderingStrategy(SymbolRenderingStrategy.SINGLE)
-          .fontSize(WAFont.microSm)
         Text((this.isRealMode() ? '真实位置 · ' : '') + '目的地保密中 · 还有 ' +
           this.remainingMeters() + ' 米')
           .fontSize(WAFont.micro)
@@ -1473,7 +1472,6 @@ export struct JourneyView {
             .fontSize(WAFont.caption)
             .fontColor([WAColor.teal])
             .renderingStrategy(SymbolRenderingStrategy.SINGLE)
-            .fontSize(WAFont.caption)
           Text(this.clueText(index))
             .fontSize(WAFont.caption)
             .fontColor(WAColor.ink)
@@ -1483,15 +1481,14 @@ export struct JourneyView {
         .width('100%')
         .padding({ left: 14, right: 14, top: 12, bottom: 12 })
         .backgroundColor(WAColor.paper)
-        .borderRadius(18)
-        .border({ width: 1, color: WAColor.line, radius: 18 })
+        .borderRadius(WASize.cardRadiusSm)
+        .border({ width: 1, color: WAColor.line, radius: WASize.cardRadiusSm })
       } else {
         Row({ space: 8 }) {
           SymbolGlyph($r('sys.symbol.lock'))
-            .fontSize(WAFont.caption)
+            .fontSize(WAFont.captionSm)
             .fontColor([WAColor.ink3])
             .renderingStrategy(SymbolRenderingStrategy.SINGLE)
-            .fontSize(WAFont.captionSm)
           Text(this.lockedClueCopy(index))
             .fontSize(WAFont.caption)
             .fontColor(WAColor.ink3)
@@ -1500,9 +1497,9 @@ export struct JourneyView {
         }
         .width('100%')
         .padding({ left: 14, right: 14, top: 12, bottom: 12 })
-        .backgroundColor('#8CF2F3F5')
-        .borderRadius(18)
-        .border({ width: 1, color: WAColor.line, style: BorderStyle.Dashed, radius: 18 })
+        .backgroundColor(WAColor.paper2)
+        .borderRadius(WASize.cardRadiusSm)
+        .border({ width: 1, color: WAColor.line, style: BorderStyle.Dashed, radius: WASize.cardRadiusSm })
       }
     }
     .width('100%')
@@ -1672,18 +1669,26 @@ export struct JourneyView {
 
       // 到达闪屏
       if (this.flashOpacity > 0) {
-        Column({ space: 14 }) {
-          Text('到了')
-            .fontSize(46)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(WAColor.creamOnStage)
-          Text('这个地点，只为你亮一次。')
-            .fontSize(WAFont.bodySm)
-            .fontColor(WAColor.creamOnStageDim)
+        Stack({ alignContent: Alignment.Center }) {
+          Circle()
+            .width(260)
+            .height(260)
+            .fill('#523B4CE0')
+            .blur(48)
+
+          Column({ space: 14 }) {
+            Text('到了')
+              .fontSize(46)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(WAColor.creamOnStage)
+            Text('这个地点，只为你亮一次。')
+              .fontSize(WAFont.bodySm)
+              .fontColor(WAColor.creamOnStageDim)
+          }
+          .alignItems(HorizontalAlign.Center)
         }
         .width('100%')
         .height('100%')
-        .justifyContent(FlexAlign.Center)
         .backgroundColor(WAColor.stage)
         .opacity(this.flashOpacity)
       }

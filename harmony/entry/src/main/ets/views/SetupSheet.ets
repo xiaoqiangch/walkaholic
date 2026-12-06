@@ -19,12 +19,13 @@ import { common } from '@kit.AbilityKit';
 import { getStore } from '../core/store';
 import { AppSnapshot, DataSourceStatus, KeyValueStore } from '../core/contract';
 import { Area, ExploreScope, GeoPoint, Mood, Place, WalkDuration } from '../core/types';
-import { DayMoment, currentMoment, momentBoxTitle, momentEmoji, momentLine } from '../core/moment';
+import { currentMoment, momentBoxTitle, momentEmoji, momentLine } from '../core/moment';
 import { SourceReport } from '../core/http';
 import { HttpClient } from '../core/http';
 import {
   QuestFlowDeps,
   QuestStartResult,
+  defaultAdminBase,
   prepareQuest,
   toDataSourceStatus
 } from '../core/flow';
@@ -138,7 +139,7 @@ export struct SetupSheet {
   http: HttpClient | undefined = undefined;
   kv: KeyValueStore | undefined = undefined;
   readBundledKeys: () => string | undefined = () => undefined;
-  adminBase: string = 'http://127.0.0.1:8802';
+  adminBase: string = defaultAdminBase();
 
   /** 方向偏好（度）；主界面罗盘点了「东」就传 90。undefined = 全向（原行为） */
   @Prop exploreBearing: number = -1;
@@ -158,7 +159,6 @@ export struct SetupSheet {
   @State private isShaking: boolean = false;
   @State private busy: boolean = false;
   @State private statusText: string = '';
-  @State private failed: boolean = false;
 
   /** 定位受阻（denied / timeout / no-fix）；空串 = 正常 */
   @State private locationBlockedReason: string = '';
@@ -289,7 +289,6 @@ export struct SetupSheet {
       return;
     }
     this.busy = true;
-    this.failed = false;
     this.searchFailedReason = '';
     this.locationBlockedReason = '';
     this.statusText = '正在取你的位置…';
@@ -370,6 +369,7 @@ export struct SetupSheet {
           origin: origin,
           mood: this.snapshot.selectedMood,
           duration: this.snapshot.selectedDuration,
+          area: this.snapshot.selectedArea,
           startTier: this.searchTier >= 2 ? 2 : 0,
           scope: this.snapshot.selectedScope,
           excludedPlaceIDs: this.collectedPlaceIDs(),
@@ -738,6 +738,16 @@ export struct SetupSheet {
         })
       }
 
+      // ---------- 本次配置预览 ----------
+      Text(this.previewSummary())
+        .fontSize(WAFont.microSm)
+        .fontColor(WAColor.ink2)
+        .width('100%')
+        .textAlign(TextAlign.Center)
+        .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+        .backgroundColor(WAColor.paper2)
+        .borderRadius(WASize.chipRadius)
+
       // ---------- 主按钮 ----------
       Row() {
         WaPrimaryButton({
@@ -780,16 +790,23 @@ export struct SetupSheet {
           .width('100%')
           .textAlign(TextAlign.Center)
       }
-
-      if (this.failed) {
-        Text('这一次没抽到，再试一次。')
-          .fontSize(WAFont.caption)
-          .fontColor(WAColor.ember)
-          .width('100%')
-          .textAlign(TextAlign.Center)
-      }
     }
     .width('100%')
+  }
+
+  private previewSummary(): string {
+    const mood: Mood = this.snapshot.selectedMood;
+    const moodText: string = mood === Mood.Drift ? '放空' : (mood === Mood.Discover ? '发现' : '热闹');
+    const dirPrefix: string = this.directionLabel.length > 0 ? '往' + this.directionLabel + ' · ' : '';
+    if (this.selectedScope() === ExploreScope.Roam) {
+      return dirPrefix + '10–20 公里漫游 · ' + moodText;
+    }
+    const minText: string = this.snapshot.selectedDuration === WalkDuration.M15
+      ? '15 分钟'
+      : (this.snapshot.selectedDuration === WalkDuration.M60 ? '60 分钟' : '30 分钟');
+    const area: Area | undefined = this.snapshot.selectedArea;
+    const areaText: string = area === Area.River ? '偏河边' : (area === Area.OldTown ? '偏老城区' : '附近随机');
+    return dirPrefix + minText + '步行 · ' + moodText + ' · ' + areaText;
   }
 
   build() {

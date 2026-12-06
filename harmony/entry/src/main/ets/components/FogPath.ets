@@ -223,8 +223,8 @@ export struct WaFogPath {
 
       const core: CanvasGradient = ctx.createLinearGradient(0, userY, 0, fadeEnd);
       core.addColorStop(0, WAColor.amber);
-      core.addColorStop(0.5, 'rgba(10, 89, 247, 0.92)');
-      core.addColorStop(1, 'rgba(10, 89, 247, 0)');
+      core.addColorStop(0.5, 'rgba(59, 76, 224, 0.92)');
+      core.addColorStop(1, 'rgba(59, 76, 224, 0)');
       ctx.strokeStyle = core;
       ctx.lineWidth = 7.5;
       this.strokeStops(ctx, aheadStops);
@@ -284,7 +284,7 @@ export struct WaFogPath {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(rotation * Math.PI / 180);
-      ctx.fillStyle = 'rgba(10, 89, 247, 0.20)';
+      ctx.fillStyle = 'rgba(59, 76, 224, 0.18)';
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.arc(0, 0, 34, -Math.PI / 2 - 0.38, -Math.PI / 2 + 0.38);
@@ -294,14 +294,14 @@ export struct WaFogPath {
     }
 
     // 光晕
-    ctx.fillStyle = 'rgba(10, 89, 247, 0.14)';
+    ctx.fillStyle = 'rgba(59, 76, 224, 0.13)';
     ctx.beginPath();
     ctx.arc(x, y, 16, 0, Math.PI * 2);
     ctx.fill();
 
     // 白底圆
     ctx.fillStyle = '#FFFFFF';
-    ctx.strokeStyle = 'rgba(24, 36, 49, 0.10)';
+    ctx.strokeStyle = 'rgba(20, 22, 26, 0.10)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(x, y, 9.5, 0, Math.PI * 2);
@@ -326,7 +326,7 @@ export struct WaFogPath {
     ctx.stroke();
 
     // 上缘的「N」：告诉用户红针指的是北（拉丁字母，Canvas 里能可靠显示）
-    ctx.fillStyle = 'rgba(24, 36, 49, 0.55)';
+    ctx.fillStyle = 'rgba(20, 22, 26, 0.58)';
     ctx.font = '9px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('N', x, y - 8);
@@ -343,7 +343,7 @@ export struct WaFogPath {
     ctx.closePath();
     ctx.fill();
     // 南：灰
-    ctx.fillStyle = 'rgba(24, 36, 49, 0.30)';
+    ctx.fillStyle = 'rgba(20, 22, 26, 0.28)';
     ctx.beginPath();
     ctx.moveTo(0, 9);
     ctx.lineTo(4, 0);
@@ -368,7 +368,7 @@ export struct WaFogPath {
     const length: number = meters * scale;
     const x0: number = 14;
     const y0: number = h - 20;
-    ctx.strokeStyle = 'rgba(24, 36, 49, 0.35)';
+    ctx.strokeStyle = 'rgba(20, 22, 26, 0.35)';
     ctx.lineWidth = 1.5;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -390,7 +390,7 @@ export struct WaFogPath {
     ctx.lineWidth = 3;
     ctx.strokeStyle = WAColor.paper2;
     ctx.strokeText(label, labelX, labelY);
-    ctx.fillStyle = 'rgba(24, 36, 49, 0.62)';
+    ctx.fillStyle = 'rgba(20, 22, 26, 0.62)';
     ctx.fillText(label, labelX, labelY);
   }
 
@@ -410,7 +410,7 @@ export struct WaFogPath {
     const left: number = cx - span / 2;
     const top: number = cy - span / 2;
 
-    ctx.strokeStyle = 'rgba(24, 36, 49, 0.05)';
+    ctx.strokeStyle = 'rgba(20, 22, 26, 0.045)';
     ctx.lineWidth = 1;
     const step: number = 54;
     ctx.beginPath();
@@ -430,7 +430,7 @@ export struct WaFogPath {
     // 距离圆环（不随朝向转）
     const scale: number = this.pixelsPerMeter();
     const steps: number[] = [50, 100, 150, 200];
-    ctx.strokeStyle = 'rgba(24, 36, 49, 0.055)';
+    ctx.strokeStyle = 'rgba(20, 22, 26, 0.055)';
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 6]);
     for (let i = 0; i < steps.length; i += 1) {
@@ -447,11 +447,11 @@ export struct WaFogPath {
   private drawNearbyMark(ctx: CanvasRenderingContext2D, w: number, h: number): void {
     const x: number = w / 2;
     const y: number = h * 0.55;
-    ctx.fillStyle = 'rgba(10, 89, 247, 0.10)';
+    ctx.fillStyle = 'rgba(59, 76, 224, 0.10)';
     ctx.beginPath();
     ctx.arc(x, y, 46, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(10, 89, 247, 0.16)';
+    ctx.fillStyle = 'rgba(59, 76, 224, 0.16)';
     ctx.beginPath();
     ctx.arc(x, y, 26, 0, Math.PI * 2);
     ctx.fill();
@@ -469,15 +469,20 @@ export struct WaFogPath {
         })
 
       // 左上：保密标签
-      Row({ space: 4 }) {
+      Row({ space: 5 }) {
+        Circle()
+          .width(6)
+          .height(6)
+          .fill(WAColor.amber)
         Text('迷雾路径')
           .fontSize(11.5)
           .fontWeight(FontWeight.Medium)
           .fontColor(WAColor.ink2)
       }
-      .padding({ left: 9, right: 9, top: 5, bottom: 5 })
-      .backgroundColor('rgba(255, 255, 255, 0.92)')
+      .padding({ left: 9, right: 10, top: 5, bottom: 5 })
+      .backgroundColor('rgba(255, 255, 255, 0.94)')
       .borderRadius(WASize.chipRadius)
+      .border({ width: 1, color: WAColor.line, radius: WASize.chipRadius })
       .margin({ left: 10, top: 10 })
 
       // 右下：正北 / 随动 两档切换
