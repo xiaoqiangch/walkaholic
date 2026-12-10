@@ -53,6 +53,8 @@ struct LocationReading: Equatable {
     var headingAccuracy: Double?
     /// 水平精度（米，越小越好；负数表示无效）
     var horizontalAccuracy: Double?
+    /// 海拔高度（米，用于轨迹高地特征识别）
+    var altitude: Double? = nil
 }
 
 // MARK: - 定位抽象
@@ -370,7 +372,8 @@ final class LiveLocationService: NSObject, LocationProviding, CLLocationManagerD
             bearingDegrees: bearingDegrees,
             headingDegrees: upHeading,
             headingAccuracy: headingAccuracy,
-            horizontalAccuracy: horizontalAccuracy
+            horizontalAccuracy: horizontalAccuracy,
+            altitude: location.altitude
         )
 
         if Thread.isMainThread {

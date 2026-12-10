@@ -10,6 +10,7 @@ struct SocialView: View {
 
     @State private var toast: WAToast?
     @State private var showAllLeaderboard = false
+    @State private var friendCodeInput = ""
 
     private let reactionOrder = ["羡慕", "一起", "下次带我"]
     private let reactionEmoji: [String: String] = [
@@ -98,70 +99,128 @@ struct SocialView: View {
         }
     }
 
-    // MARK: 同频码卡（系统大号颜色卡：tint 底 + 白字）
+    // MARK: 同频码卡（静测绘：白纸面 + 细线边框 + 好友输入同频）
 
     private var togetherCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 6) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 8) {
                 Text("今晚一起走")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.86))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(WATheme.ink)
                 Spacer(minLength: 0)
-                if !store.togetherCode.isEmpty {
+                if let partner = store.joinedTogetherCode {
                     HStack(spacing: 4) {
                         Circle()
-                            .fill(Color.white.opacity(0.9))
-                            .frame(width: 5, height: 5)
-                        Text("同频中")
-                            .font(.system(size: 10.5, weight: .semibold))
+                            .fill(WATheme.teal)
+                            .frame(width: 6, height: 6)
+                        Text("已连接 · \(partner)")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(WATheme.teal)
                     .padding(.horizontal, 8)
-                    .frame(height: 20)
-                    .background(Color.white.opacity(0.18))
+                    .frame(height: 22)
+                    .background(WATheme.teal.opacity(0.12))
                     .clipShape(Capsule())
+                } else {
+                    Text("同频码")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(WATheme.ink3)
                 }
-                Text("同频码")
-                    .font(.system(size: 11, weight: .medium))
-                    .tracking(0.2)
-                    .foregroundStyle(.white.opacity(0.68))
             }
 
-            Text(store.togetherCode)
-                .font(.system(size: 30, weight: .semibold, design: .monospaced))
-                .tracking(4)
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .textSelection(.enabled)
-                .padding(.top, 2)
+            HStack(alignment: .center, spacing: 10) {
+                Text(store.togetherCode)
+                    .font(.system(size: 28, weight: .bold, design: .monospaced))
+                    .tracking(3)
+                    .foregroundStyle(WATheme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .textSelection(.enabled)
 
-            Text("朋友输这串码，各自开盒，回来交换线索")
+                Spacer(minLength: 4)
+
+                Button(action: copyTogetherCode) {
+                    Label("复制", systemImage: "doc.on.doc")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                        .background(WATheme.amber)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("复制同频码 \(store.togetherCode)")
+
+                Button(action: refreshTogetherCode) {
+                    Text("换一个")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(WATheme.ink2)
+                        .padding(.horizontal, 10)
+                        .frame(height: 32)
+                        .background(WATheme.sunken)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("更换同频码")
+            }
+
+            Text("发给好友同频，各自开盒，走完再交换彼此线索")
                 .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.75))
+                .foregroundStyle(WATheme.ink3)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Button(action: copyTogetherCode) {
-                HStack(spacing: 5) {
-                    Image(systemName: "doc.on.doc")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("复制")
-                        .font(.system(size: 13, weight: .medium))
+            Divider()
+
+            if let partner = store.joinedTogetherCode {
+                HStack {
+                    Text("当前同行队友：\(partner)")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(WATheme.ink2)
+                    Spacer(minLength: 0)
+                    Button("退出同频") {
+                        _ = store.joinTogetherCode("")
+                        friendCodeInput = ""
+                        WAHaptics.light()
+                        withAnimation(WAAnimation.regular) {
+                            toast = WAToast(text: "已退出当前同频", icon: "waveform")
+                        }
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(WATheme.ink3)
+                    .buttonStyle(.plain)
                 }
-                .foregroundStyle(WATheme.amberDeep)
-                .padding(.horizontal, 14)
-                .frame(height: 36)
-                .background(.white)
-                .clipShape(Capsule())
+            } else {
+                HStack(spacing: 8) {
+                    TextField("输入好友 6 位同频码", text: $friendCodeInput)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .font(.system(size: 13.5, design: .monospaced))
+                        .padding(.horizontal, 10)
+                        .frame(height: 34)
+                        .background(WATheme.sunken)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                    Button("同频") {
+                        submitFriendCode()
+                    }
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(WATheme.amberDeep)
+                    .padding(.horizontal, 12)
+                    .frame(height: 34)
+                    .background(WATheme.amberSoft)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .buttonStyle(.plain)
+                }
             }
-            .buttonStyle(.plain)
-            .padding(.top, 6)
-            .accessibilityLabel("复制同频码 \(store.togetherCode)")
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(WATheme.amber)
+        .background(WATheme.paper)
         .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
+                .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+        }
     }
 
     // MARK: 本周榜
@@ -339,10 +398,26 @@ struct SocialView: View {
     }
 
     private func refreshTogetherCode() {
-        store.togetherCode = SocialFeed.makeTogetherCode()
+        _ = store.regenerateTogetherCode()
         WAHaptics.light()
         withAnimation(WAAnimation.regular) {
             toast = WAToast(text: "同频码已更新", icon: "waveform")
+        }
+    }
+
+    private func submitFriendCode() {
+        let trimmed = friendCodeInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let accepted = store.joinTogetherCode(trimmed) {
+            friendCodeInput = ""
+            WAHaptics.light()
+            withAnimation(WAAnimation.regular) {
+                toast = WAToast(text: "已同频 · \(accepted)", icon: "checkmark.circle", tint: WATheme.teal)
+            }
+        } else {
+            WAHaptics.light()
+            withAnimation(WAAnimation.regular) {
+                toast = WAToast(text: "请输入 4–8 位好友同频码（非本人）", icon: "exclamationmark.triangle")
+            }
         }
     }
 }

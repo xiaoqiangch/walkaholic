@@ -12,7 +12,15 @@
  * 纯函数、零 `@ohos.*` 依赖。
  */
 
-import { TerritoryRank, TerritoryRankResult, TerritoryStats, formatTerritoryArea, formatTerritorySpan } from './territory';
+import {
+  FiefInfo,
+  PlanePoint,
+  TerritoryRank,
+  TerritoryRankResult,
+  TerritoryStats,
+  formatTerritoryArea,
+  formatTerritorySpan
+} from './territory';
 
 // ============================================================
 // 画布尺寸（Web renderTerritoryCard 同款 720×960）
@@ -46,14 +54,14 @@ export const STAT_ROW_Y: number = MAP_TOP + MAP_SIZE + 40;
 /** 页脚基线 */
 export const FOOTER_Y: number = CARD_HEIGHT - 56;
 
-/** 卡片背景（淡蓝渐变，Web 同款两色） */
-export const CARD_BG_TOP: string = '#F3F5FB';
-export const CARD_BG_BOTTOM: string = '#E8ECFB';
+/** 卡片背景（v5 静测绘浅灰纸底 + 纯白画纸） */
+export const CARD_BG_TOP: string = '#F2F3F5';
+export const CARD_BG_BOTTOM: string = '#FFFFFF';
 
-/** 文字色（卡内固定浅色背景，所以用自己的深灰而不是页面 ink） */
-export const CARD_TEXT_PRIMARY: string = '#111827';
-export const CARD_TEXT_SECONDARY: string = '#6B7280';
-export const CARD_TEXT_TERTIARY: string = '#9CA3AF';
+/** 文字色（卡内固定浅色背景，v5 炭黑墨色） */
+export const CARD_TEXT_PRIMARY: string = '#14161A';
+export const CARD_TEXT_SECONDARY: string = '#5C626B';
+export const CARD_TEXT_TERTIARY: string = '#8E94A0';
 
 // ============================================================
 // 布局
@@ -103,6 +111,16 @@ export interface ShareCardLayout {
   stats: CardStatCell[];
   footer: string;
   footerY: number;
+  /** 可选：地貌徽记（ridge/wave/leaf/arch/grid/compass） */
+  crest?: string;
+  motif?: string;
+  featureLabel?: string;
+  featureColor?: string;
+  featureBg?: string;
+  rankOrder?: number;
+  basis?: string;
+  /** 轨迹折线（与 hull 同框映射） */
+  trackSegments?: CardPoint[][];
 }
 
 /**
@@ -152,6 +170,50 @@ export function fitHullToBox(
   return out;
 }
 
+/** 按 hull 同一坐标系把轨迹分段映射进分享卡图形方框 */
+export function fitSegmentsToBox(
+  segments: PlanePoint[][],
+  hull: CardPoint[],
+  boxX: number,
+  boxY: number,
+  boxW: number,
+  boxH: number
+): CardPoint[][] {
+  if (segments.length === 0 || hull.length < 3 || boxW <= 0 || boxH <= 0) return [];
+  let minX: number = Infinity;
+  let maxX: number = -Infinity;
+  let minY: number = Infinity;
+  let maxY: number = -Infinity;
+  for (let i = 0; i < hull.length; i += 1) {
+    if (hull[i].x < minX) minX = hull[i].x;
+    if (hull[i].x > maxX) maxX = hull[i].x;
+    if (hull[i].y < minY) minY = hull[i].y;
+    if (hull[i].y > maxY) maxY = hull[i].y;
+  }
+  const spanX: number = Math.max(1, maxX - minX);
+  const spanY: number = Math.max(1, maxY - minY);
+  const scale: number = Math.min(boxW / spanX, boxH / spanY);
+  const centerX: number = boxX + boxW / 2;
+  const centerY: number = boxY + boxH / 2;
+  const hullCenterX: number = (minX + maxX) / 2;
+  const hullCenterY: number = (minY + maxY) / 2;
+
+  const out: CardPoint[][] = [];
+  for (let s = 0; s < segments.length; s += 1) {
+    const seg: PlanePoint[] = segments[s];
+    if (seg.length < 2) continue;
+    const mapped: CardPoint[] = [];
+    for (let i = 0; i < seg.length; i += 1) {
+      mapped.push({
+        x: centerX + (seg[i].x - hullCenterX) * scale,
+        y: centerY - (seg[i].y - hullCenterY) * scale
+      });
+    }
+    out.push(mapped);
+  }
+  return out;
+}
+
 /** 无疆域时卡片上写什么（与 Web `再开 3 个盲盒即可围出疆域` 同义） */
 export const CARD_EMPTY_TERRITORY_TEXT: string = '再开 3 个盲盒即可围出疆域';
 
@@ -178,16 +240,22 @@ export function formatCardDate(timestampMs: number): string {
 export function shareCardLayout(
   stats: TerritoryStats,
   rankResult: TerritoryRankResult,
-  nowMs: number
+  nowMs: number,
+  fief?: FiefInfo,
+  trackSegmentsFlat?: PlanePoint[][]
 ): ShareCardLayout {
   const rank: TerritoryRank = rankResult.rank;
-  const polygon: CardPoint[] = fitHullToBox(
-    stats.hull,
-    CARD_WIDTH / 2 - MAP_SIZE / 2 + MAP_PADDING,
-    MAP_TOP + MAP_PADDING,
-    MAP_SIZE - MAP_PADDING * 2,
-    MAP_SIZE - MAP_PADDING * 2
-  );
+  const boxX: number = CARD_WIDTH / 2 - MAP_SIZE / 2 + MAP_PADDING;
+  const boxY: number = MAP_TOP + MAP_PADDING;
+  const boxSize: number = MAP_SIZE - MAP_PADDING * 2;
+  const polygon: CardPoint[] = fitHullToBox(stats.hull, boxX, boxY, boxSize, boxSize);
+  const mappedSegments: CardPoint[][] = trackSegmentsFlat !== undefined
+    ? fitSegmentsToBox(trackSegmentsFlat, stats.hull, boxX, boxY, boxSize, boxSize)
+    : [];
+
+  const accentColor: string = fief !== undefined && fief.fief.length > 0
+    ? fief.visual.color
+    : rank.color;
 
   const stats3: CardStatCell[] = [
     {
@@ -216,14 +284,14 @@ export function shareCardLayout(
   const layout: ShareCardLayout = {
     width: CARD_WIDTH,
     height: CARD_HEIGHT,
-    color: rank.color,
+    color: accentColor,
     seal: rank.seal,
     sealX: SEAL_CENTER_X,
     sealY: SEAL_CENTER_Y,
     sealRadius: SEAL_RADIUS,
-    title: rank.title,
+    title: fief !== undefined && fief.title.length > 0 ? fief.title : rank.title,
     titleY: TITLE_Y,
-    desc: rank.desc,
+    desc: fief !== undefined && fief.fief.length > 0 ? fief.basis : rank.desc,
     descY: DESC_Y,
     polygon: polygon,
     emptyTerritoryText: CARD_EMPTY_TERRITORY_TEXT,
@@ -232,5 +300,17 @@ export function shareCardLayout(
     footer: CARD_FOOTER_BRAND + ' · ' + formatCardDate(nowMs),
     footerY: FOOTER_Y
   };
+  if (fief !== undefined) {
+    layout.crest = fief.crest;
+    layout.motif = fief.motif;
+    layout.featureLabel = fief.featureLabel;
+    layout.featureColor = fief.visual.color;
+    layout.featureBg = fief.visual.accentBg;
+    layout.rankOrder = fief.visual.rankOrder;
+    layout.basis = fief.basis;
+  }
+  if (mappedSegments.length > 0) {
+    layout.trackSegments = mappedSegments;
+  }
   return layout;
 }

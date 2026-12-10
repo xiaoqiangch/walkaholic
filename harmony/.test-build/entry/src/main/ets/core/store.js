@@ -1068,27 +1068,48 @@ class WalkaholicStore {
         }
         this.persist(Date.now());
     }
+    regenerateTogetherCode() {
+        const nextSalt = (this.extras.togetherCodeSalt !== undefined ? this.extras.togetherCodeSalt : 0) + 1;
+        this.extras.togetherCodeSalt = nextSalt;
+        this.persist(Date.now());
+        return this.togetherCodeValue();
+    }
+    joinTogetherCode(code) {
+        const cleaned = code.trim().toUpperCase();
+        if (cleaned.length === 0) {
+            this.extras.joinedTogetherCode = undefined;
+            this.persist(Date.now());
+            return true;
+        }
+        if (!/^[A-Z0-9]{4,12}$/.test(cleaned)) {
+            return false;
+        }
+        this.extras.joinedTogetherCode = cleaned;
+        this.persist(Date.now());
+        return true;
+    }
     /**
      * 同频码：**由本机真实数据派生**，不再返回写死的 'K7M2QX'。
      *
-     * 规则：取「首次开盒时间 + 本机标识」做一次稳定哈希，得到 6 位大写字母数字。
-     * 同一天同一台机器永远是同一串，但不同人不会撞码，也不会是编造出来的固定值。
+     * 规则：取「首次开盒时间 + 本机标识（+ 轮换盐值）」做一次稳定哈希，得到 6 位大写字母数字。
      * 还没有开过盒时返回空串（UI 显示「开一盒才有同频码」）。
      */
     togetherCodeValue() {
         if (this.extras.boxesOpened <= 0)
             return '';
+        const saltSuffix = this.extras.togetherCodeSalt !== undefined && this.extras.togetherCodeSalt > 0
+            ? '|' + String(this.extras.togetherCodeSalt)
+            : '';
         const seedText = String(this.profile.weeklyWindowStart) + '|' + this.profile.name + '|' +
-            String(this.extras.walkArrivalTimes.length) + '|' + String(this.extras.totalKm);
+            String(this.extras.walkArrivalTimes.length) + '|' + String(this.extras.totalKm) + saltSuffix;
         const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
         let hash = 2166136261;
         for (let i = 0; i < seedText.length; i += 1) {
-            hash ^= seedText.charCodeAt(i);
-            hash = (hash * 16777619) % 4294967296;
+            hash = ((hash * 33) + seedText.charCodeAt(i)) >>> 0;
         }
         let code = '';
         for (let i = 0; i < 6; i += 1) {
-            hash = (hash * 1103515245 + 12345) % 2147483648;
+            hash = ((hash * 48271) + 12345) >>> 0;
             code += alphabet.charAt(hash % alphabet.length);
         }
         return code;
@@ -1147,6 +1168,9 @@ class WalkaholicStore {
         };
         if (session !== undefined)
             snapshot.session = (0, session_1.cloneSession)(session);
+        if (this.extras.joinedTogetherCode !== undefined && this.extras.joinedTogetherCode.length > 0) {
+            snapshot.joinedTogetherCode = this.extras.joinedTogetherCode;
+        }
         if (place !== undefined) {
             snapshot.currentPlace = walking ? (0, catalog_1.maskPlaceForWalking)(place) : (0, catalog_1.clonePlace)(place);
         }

@@ -1,46 +1,198 @@
 import SwiftUI
 
+// MARK: - 地貌视觉纹章（极简测绘徽记：6 种地貌轮廓 + 爵位星点）
+
+struct TerritoryCrestView: View {
+
+    let feature: TerritoryFeature
+    let rankOrder: Int
+    var size: CGFloat = 52
+
+    private var stroke: Color { TerritoryStyle.color(hex: feature.colorHex) }
+    private var accentBg: Color { TerritoryStyle.color(hex: feature.accentBgHex) }
+
+    var body: some View {
+        Canvas { context, canvasSize in
+            let s = min(canvasSize.width, canvasSize.height)
+            let scale = s / 56.0
+            func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                CGPoint(x: x * scale, y: y * scale)
+            }
+
+            // 底座圆角方印
+            let badgeRect = CGRect(x: 5 * scale, y: 5 * scale, width: 46 * scale, height: 46 * scale)
+            let badgePath = Path(roundedRect: badgeRect, cornerRadius: 11 * scale)
+            context.fill(badgePath, with: .color(accentBg))
+            context.stroke(badgePath, with: .color(stroke), lineWidth: 1.6 * scale)
+
+            // 伯爵及以上附加外廓细框
+            if rankOrder >= 4 {
+                let outerRect = CGRect(x: 3 * scale, y: 3 * scale, width: 50 * scale, height: 50 * scale)
+                let outerPath = Path(roundedRect: outerRect, cornerRadius: 13 * scale)
+                context.stroke(outerPath, with: .color(stroke.opacity(0.35)), lineWidth: 1.2 * scale)
+            }
+
+            // 顶部爵位星点（1..5）
+            let pipCount = min(5, max(0, rankOrder))
+            if pipCount > 0 {
+                let gap: CGFloat = 5.5
+                let startX: CGFloat = 28 - (CGFloat(pipCount - 1) * gap) / 2
+                let r: CGFloat = 1.6 * scale
+                for i in 0..<pipCount {
+                    let cx = (startX + CGFloat(i) * gap) * scale
+                    let cy: CGFloat = 9.5 * scale
+                    let dot = Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
+                    context.fill(dot, with: .color(stroke))
+                }
+            }
+
+            // 地貌纹章主图案
+            switch feature.crest {
+            case "ridge":
+                var ridge = Path()
+                ridge.move(to: pt(10, 38))
+                ridge.addLine(to: pt(20, 22))
+                ridge.addLine(to: pt(27, 32))
+                ridge.addLine(to: pt(35, 18))
+                ridge.addLine(to: pt(46, 38))
+                ridge.closeSubpath()
+                context.stroke(ridge, with: .color(stroke), style: StrokeStyle(lineWidth: 2.1 * scale, lineJoin: .round))
+
+                var base = Path()
+                base.move(to: pt(14, 42))
+                base.addLine(to: pt(42, 42))
+                context.stroke(base, with: .color(stroke.opacity(0.5)), style: StrokeStyle(lineWidth: 1.5 * scale, lineCap: .round))
+
+            case "wave":
+                func wavePath(y: CGFloat) -> Path {
+                    var p = Path()
+                    p.move(to: pt(11, y))
+                    p.addQuadCurve(to: pt(23, y), control: pt(17, y - 4))
+                    p.addQuadCurve(to: pt(35, y), control: pt(29, y + 4))
+                    p.addQuadCurve(to: pt(45, y), control: pt(40, y - 4))
+                    return p
+                }
+                context.stroke(wavePath(y: 25), with: .color(stroke), style: StrokeStyle(lineWidth: 2.2 * scale, lineCap: .round))
+                context.stroke(wavePath(y: 33), with: .color(stroke.opacity(0.72)), style: StrokeStyle(lineWidth: 2.2 * scale, lineCap: .round))
+                let dotR = 2.2 * scale
+                let sun = Path(ellipseIn: CGRect(x: 28 * scale - dotR, y: 17 * scale - dotR, width: dotR * 2, height: dotR * 2))
+                context.fill(sun, with: .color(stroke))
+
+            case "leaf":
+                var leaf = Path()
+                leaf.move(to: pt(18, 39))
+                leaf.addQuadCurve(to: pt(39, 17), control: pt(18, 24))
+                leaf.addQuadCurve(to: pt(18, 39), control: pt(38, 34))
+                context.stroke(leaf, with: .color(stroke), style: StrokeStyle(lineWidth: 2.1 * scale, lineJoin: .round))
+
+                var vein = Path()
+                vein.move(to: pt(18, 39))
+                vein.addLine(to: pt(32, 24))
+                context.stroke(vein, with: .color(stroke), style: StrokeStyle(lineWidth: 1.7 * scale, lineCap: .round))
+
+            case "arch":
+                var eave = Path()
+                eave.move(to: pt(13, 24))
+                eave.addQuadCurve(to: pt(43, 24), control: pt(28, 20))
+                context.stroke(eave, with: .color(stroke), style: StrokeStyle(lineWidth: 2.2 * scale, lineCap: .round))
+
+                var frame = Path()
+                frame.move(to: pt(17, 24))
+                frame.addLine(to: pt(17, 39))
+                frame.move(to: pt(39, 24))
+                frame.addLine(to: pt(39, 39))
+                frame.move(to: pt(13, 39))
+                frame.addLine(to: pt(43, 39))
+                context.stroke(frame, with: .color(stroke), style: StrokeStyle(lineWidth: 2.0 * scale, lineCap: .round))
+
+                var gate = Path()
+                gate.move(to: pt(23, 39))
+                gate.addLine(to: pt(23, 32))
+                gate.addArc(center: pt(28, 32), radius: 5 * scale, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+                gate.addLine(to: pt(33, 39))
+                context.stroke(gate, with: .color(stroke), lineWidth: 1.8 * scale)
+
+            case "grid":
+                var grid = Path()
+                grid.move(to: pt(14, 21)); grid.addLine(to: pt(42, 21))
+                grid.move(to: pt(14, 35)); grid.addLine(to: pt(42, 35))
+                grid.move(to: pt(22, 15)); grid.addLine(to: pt(22, 41))
+                grid.move(to: pt(34, 15)); grid.addLine(to: pt(34, 41))
+                context.stroke(grid, with: .color(stroke), style: StrokeStyle(lineWidth: 1.9 * scale, lineCap: .round))
+
+                let dotR = 2.8 * scale
+                let node = Path(ellipseIn: CGRect(x: 28 * scale - dotR, y: 28 * scale - dotR, width: dotR * 2, height: dotR * 2))
+                context.fill(node, with: .color(stroke))
+
+            default:
+                let ring = Path(ellipseIn: CGRect(x: 16 * scale, y: 16 * scale, width: 24 * scale, height: 24 * scale))
+                context.stroke(ring, with: .color(stroke.opacity(0.65)), lineWidth: 1.8 * scale)
+
+                var cross = Path()
+                cross.move(to: pt(28, 13)); cross.addLine(to: pt(28, 43))
+                cross.move(to: pt(13, 28)); cross.addLine(to: pt(43, 28))
+                context.stroke(cross, with: .color(stroke.opacity(0.45)), lineWidth: 1.4 * scale)
+
+                var needle = Path()
+                needle.move(to: pt(28, 18))
+                needle.addLine(to: pt(32, 28))
+                needle.addLine(to: pt(28, 38))
+                needle.addLine(to: pt(24, 28))
+                needle.closeSubpath()
+                context.fill(needle, with: .color(stroke))
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - 疆域卡（我的页）
-//
-// 规格：docs/territory.md「展示要求 1」
-// 圆形印章 + 爵位名 / 释义 + 分享；数据行（面积 / 地点数 / 跨度）+ 进度条。
-// 不足 3 个真实点时只提示还差几个，不显示假数据。
 
 struct TerritoryCardView: View {
 
     let store: WalkaholicStore
 
-    private var stats: TerritoryStats { TerritoryDataSource.stats(store: store) }
+    private var stats: TrackTerritoryStats { TerritoryDataSource.trackStats(store: store) }
     private var info: TerritoryRankInfo { TerritoryMath.rank(for: stats.areaKm2, pointCount: stats.pointCount) }
-    private var color: Color { TerritoryStyle.color(for: info.rank) }
+    private var fief: FiefInfo { TerritoryMath.fiefNameFromTrack(stats: stats, rankInfo: info, places: TerritoryDataSource.resolvedPlaces(store: store)) }
+    private var featureColor: Color { TerritoryStyle.color(hex: fief.feature.colorHex) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(stats.hasTerritory ? color.opacity(0.14) : WATheme.sunken)
-                    Circle()
-                        .strokeBorder(stats.hasTerritory ? color.opacity(0.45) : WATheme.line, lineWidth: 1)
-                    Text(info.rank.seal)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(stats.hasTerritory ? color : WATheme.ink)
-                }
-                .frame(width: 48, height: 48)
-                .accessibilityLabel("\(info.rank.title)印章")
+                TerritoryCrestView(
+                    feature: fief.feature,
+                    rankOrder: fief.rankOrder,
+                    size: 50
+                )
+                .accessibilityLabel("\(fief.title)纹章")
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(info.rank.title)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(WATheme.ink)
-                    Text(info.rank.desc)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(fief.title)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(WATheme.ink)
+                            .lineLimit(1)
+
+                        Text("\(fief.feature.label) · \(fief.feature.motif)")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(featureColor)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(TerritoryStyle.color(hex: fief.feature.accentBgHex))
+                            .clipShape(Capsule())
+                            .lineLimit(1)
+                    }
+
+                    Text(stats.hasTerritory ? fief.basis : info.rank.desc)
                         .font(.system(size: 12))
                         .foregroundStyle(WATheme.ink3)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
 
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
 
                 shareLink
             }
@@ -49,7 +201,7 @@ struct TerritoryCardView: View {
                 HStack(spacing: 0) {
                     territoryStat(TerritoryMath.formatArea(stats.areaKm2), "疆域面积")
                     statDivider
-                    territoryStat("\(stats.pointCount)", "占领地点")
+                    territoryStat("\(stats.exploredCells)", "探索格")
                     statDivider
                     territoryStat("\(Int(stats.spanM.rounded()))", "最长跨度", unit: "m")
                 }
@@ -58,20 +210,20 @@ struct TerritoryCardView: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(WATheme.sunken)
                         Capsule()
-                            .fill(color)
+                            .fill(featureColor)
                             .frame(width: max(4, geo.size.width * info.progress))
                     }
                 }
                 .frame(height: 4)
 
                 if info.capped {
-                    Text("边界够大了，但只有 \(stats.pointCount) 个探索点 · 再探索 \(info.pointsNeeded) 个点才能晋\(info.next?.title ?? info.blockedBy?.title ?? "")")
+                    Text("边界够大了，但仅探索 \(stats.pointCount) 格 · 再走 \(info.pointsNeeded) 个 200m 探索格晋\(info.next?.title ?? info.blockedBy?.title ?? "")")
                         .font(.system(size: 12))
                         .foregroundStyle(WATheme.ink3)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text(info.next.map { next in
-                        let suffix = info.pointsNeeded > 0 ? "（还需 \(info.pointsNeeded) 个探索点）" : ""
+                        let suffix = info.pointsNeeded > 0 ? "（还需 \(info.pointsNeeded) 格探索）" : ""
                         return "再扩 \(TerritoryMath.formatArea(info.toNextKm2)) 晋\(next.title)\(suffix)"
                     } ?? "已是最高爵位 · 疆域无出其右")
                         .font(.system(size: 12))
@@ -79,10 +231,10 @@ struct TerritoryCardView: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("再开 \(max(0, 3 - stats.pointCount)) 个盲盒就能围出你的第一块疆域")
+                    Text("沿着步行轨迹走出一片闭合范围，即可立封")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(WATheme.ink)
-                    Text("至少 3 个真实地点才能围成一片地")
+                    Text("当前有效步行拐点 \(stats.trackPointCount) 个（至少需 3 个非共线轨迹点且包围 ≥50 m²）")
                         .font(.caption)
                         .foregroundStyle(WATheme.ink2)
                 }
@@ -124,7 +276,7 @@ struct TerritoryCardView: View {
         let image = renderShareImage()
         return ShareLink(
             item: image,
-            preview: SharePreview("我的疆域 · \(info.rank.title)", image: image)
+            preview: SharePreview("我的领地 · \(fief.title)", image: image)
         ) {
             Text("分享")
                 .font(.subheadline.weight(.semibold))
@@ -136,7 +288,7 @@ struct TerritoryCardView: View {
 
     @MainActor
     private func renderShareImage() -> Image {
-        let card = TerritoryShareCard(stats: stats, info: info)
+        let card = TerritoryShareCard(stats: stats, info: info, fief: fief)
             .frame(width: 360, height: 480)
         let renderer = ImageRenderer(content: card)
         renderer.scale = 3
@@ -148,15 +300,16 @@ struct TerritoryCardView: View {
     }
 }
 
-// MARK: - 分享卡（参照 Web renderTerritoryCard）
+// MARK: - 分享卡（静测绘风：米灰纸面 + 地貌纹章 + 轨迹合围多边形）
 
 struct TerritoryShareCard: View {
 
-    let stats: TerritoryStats
+    let stats: TrackTerritoryStats
     let info: TerritoryRankInfo
+    let fief: FiefInfo
     var date: Date = Date()
 
-    private var color: Color { TerritoryStyle.color(for: info.rank) }
+    private var featureColor: Color { TerritoryStyle.color(hex: fief.feature.colorHex) }
 
     private var dateText: String {
         let formatter = DateFormatter()
@@ -167,38 +320,33 @@ struct TerritoryShareCard: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            LinearGradient(
-                colors: [Color(hex: 0xF3F5FB), Color(hex: 0xE8ECFB)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            WATheme.cream
 
-            // 爵位色带（顶部 10pt 按 720→360 折半成 5pt）
-            color.frame(height: 6)
+            featureColor.frame(height: 6)
 
             VStack(spacing: 0) {
-                // 印章
-                ZStack {
-                    Circle().fill(color)
-                    Text(info.rank.seal)
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundStyle(.white)
-                }
-                .frame(width: 56, height: 56)
-                .padding(.top, 34)
+                TerritoryCrestView(
+                    feature: fief.feature,
+                    rankOrder: fief.rankOrder,
+                    size: 58
+                )
+                .padding(.top, 32)
 
-                Text(info.rank.title)
+                Text(fief.title)
                     .font(.system(size: 26, weight: .bold))
-                    .foregroundStyle(Color(hex: 0x111827))
+                    .foregroundStyle(WATheme.ink)
                     .padding(.top, 10)
 
-                Text(info.rank.desc)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color(hex: 0x6B7280))
-                    .padding(.top, 3)
+                Text("\(fief.feature.label) · \(fief.feature.motif)  ·  \(fief.basis)")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(WATheme.ink2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 4)
 
                 territoryShape
-                    .frame(width: 200, height: 170)
+                    .frame(width: 220, height: 170)
                     .padding(.top, 14)
 
                 dataRow
@@ -206,9 +354,9 @@ struct TerritoryShareCard: View {
 
                 Spacer(minLength: 0)
 
-                Text("步谜 StepRiddle · \(dateText)")
+                Text("步迷 Walkaholic · \(dateText)")
                     .font(.system(size: 10.5))
-                    .foregroundStyle(Color(hex: 0x9CA3AF))
+                    .foregroundStyle(WATheme.ink3)
                     .padding(.bottom, 18)
             }
         }
@@ -219,17 +367,18 @@ struct TerritoryShareCard: View {
     private var territoryShape: some View {
         Canvas { context, size in
             guard stats.hull.count >= 3 else {
-                let text = Text("再开 \(max(0, 3 - stats.pointCount)) 个盲盒即可围出疆域")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color(hex: 0x9CA3AF))
+                let text = Text("沿步行轨迹走出一片闭合范围（≥50m²）")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(WATheme.ink3)
                 context.draw(text, at: CGPoint(x: size.width / 2, y: size.height / 2), anchor: .center)
                 return
             }
 
-            let minX = stats.hull.map(\.x).min() ?? 0
-            let maxX = stats.hull.map(\.x).max() ?? 0
-            let minY = stats.hull.map(\.y).min() ?? 0
-            let maxY = stats.hull.map(\.y).max() ?? 0
+            let allPts = stats.hull + stats.trackSegmentsFlat.flatMap { $0 }
+            let minX = allPts.map(\.x).min() ?? 0
+            let maxX = allPts.map(\.x).max() ?? 0
+            let minY = allPts.map(\.y).min() ?? 0
+            let maxY = allPts.map(\.y).max() ?? 0
             let spanX = max(1, maxX - minX)
             let spanY = max(1, maxY - minY)
             let margin: CGFloat = 18
@@ -247,13 +396,27 @@ struct TerritoryShareCard: View {
                 path.addLine(to: point(value))
             }
             path.closeSubpath()
-            context.fill(path, with: .color(color.opacity(0.20)))
-            context.stroke(path, with: .color(color), lineWidth: 2.2)
+            context.fill(path, with: .color(featureColor.opacity(0.16)))
+            context.stroke(path, with: .color(featureColor), lineWidth: 2.0)
+
+            // 绘制真实行走轨迹
+            for seg in stats.trackSegmentsFlat where seg.count >= 2 {
+                var segPath = Path()
+                segPath.move(to: point(seg[0]))
+                for pt in seg.dropFirst() {
+                    segPath.addLine(to: point(pt))
+                }
+                context.stroke(
+                    segPath,
+                    with: .color(featureColor.opacity(0.75)),
+                    style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
+                )
+            }
 
             for value in stats.hull {
                 let dot = point(value)
-                let circle = Path(ellipseIn: CGRect(x: dot.x - 4, y: dot.y - 4, width: 8, height: 8))
-                context.fill(circle, with: .color(color))
+                let circle = Path(ellipseIn: CGRect(x: dot.x - 3.2, y: dot.y - 3.2, width: 6.4, height: 6.4))
+                context.fill(circle, with: .color(featureColor))
             }
         }
     }
@@ -261,7 +424,7 @@ struct TerritoryShareCard: View {
     private var dataRow: some View {
         HStack(spacing: 0) {
             shareStat(TerritoryMath.formatArea(stats.areaKm2), "疆域面积")
-            shareStat("\(stats.pointCount)", "占领地点")
+            shareStat("\(stats.exploredCells)", "探索格")
             shareStat("\(Int(stats.spanM.rounded()))m", "最长跨度")
         }
         .padding(.horizontal, 20)
@@ -271,30 +434,31 @@ struct TerritoryShareCard: View {
         VStack(spacing: 3) {
             Text(value)
                 .font(.system(size: 19, weight: .bold))
-                .foregroundStyle(Color(hex: 0x111827))
+                .foregroundStyle(WATheme.ink)
                 .monospacedDigit()
             Text(label)
                 .font(.system(size: 10.5))
-                .foregroundStyle(Color(hex: 0x9CA3AF))
+                .foregroundStyle(WATheme.ink3)
         }
         .frame(maxWidth: .infinity)
     }
 }
 
-// MARK: - 分享卡预览 / 系统分享（仅截图 & 走查用）
+// MARK: - 分享卡预览 / 系统分享
 
 struct TerritorySharePreviewSheet: View {
 
     let store: WalkaholicStore
     @Environment(\.dismiss) private var dismiss
 
-    private var stats: TerritoryStats { TerritoryDataSource.stats(store: store) }
+    private var stats: TrackTerritoryStats { TerritoryDataSource.trackStats(store: store) }
     private var info: TerritoryRankInfo { TerritoryMath.rank(for: stats.areaKm2, pointCount: stats.pointCount) }
+    private var fief: FiefInfo { TerritoryMath.fiefNameFromTrack(stats: stats, rankInfo: info, places: TerritoryDataSource.resolvedPlaces(store: store)) }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 16) {
-                TerritoryShareCard(stats: stats, info: info)
+                TerritoryShareCard(stats: stats, info: info, fief: fief)
                     .frame(width: 360, height: 480)
                     .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
                     .shadow(color: WATheme.ink.opacity(0.12), radius: 18, y: 8)
@@ -310,7 +474,7 @@ struct TerritorySharePreviewSheet: View {
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(WATheme.cream)
-            .navigationTitle("我的疆域 · \(info.rank.title)")
+            .navigationTitle("我的领地 · \(fief.title)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -322,15 +486,15 @@ struct TerritorySharePreviewSheet: View {
 
     @MainActor
     private var shareLink: some View {
-        let renderer = ImageRenderer(content: TerritoryShareCard(stats: stats, info: info).frame(width: 360, height: 480))
+        let renderer = ImageRenderer(content: TerritoryShareCard(stats: stats, info: info, fief: fief).frame(width: 360, height: 480))
         renderer.scale = 3
         let image: Image = renderer.uiImage.map(Image.init(uiImage:)) ?? Image(systemName: "map")
-        return ShareLink(item: image, preview: SharePreview("我的疆域 · \(info.rank.title)", image: image)) {
+        return ShareLink(item: image, preview: SharePreview("我的领地 · \(fief.title)", image: image)) {
             Label("分享身份卡", systemImage: "square.and.arrow.up")
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 11)
-                .background(WATheme.amberDeep)
+                .background(TerritoryStyle.color(hex: fief.feature.colorHex))
                 .foregroundStyle(.white)
                 .clipShape(Capsule())
         }

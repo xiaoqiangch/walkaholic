@@ -29,6 +29,7 @@ import { TrackDay, simplifyPoints, splitTrackSegments, trackOpacity } from '../c
 import { HttpClient } from '../core/http';
 import { KeyValueStore } from '../core/contract';
 import { WaMicroLabel, WaProgressBar, WaStatsRow, StatItem } from '../components/Common';
+import { TerritoryCrest } from '../components/TerritoryCrest';
 import { emptySnapshot, readSnapshot } from '../components/StoreBridge';
 import { WAColor, WAFont, WASize } from '../theme/Theme';
 import { getStoreInstance } from '../core/store';
@@ -36,16 +37,15 @@ import { decimal1 } from '../components/Format';
 import { wgs84ToGcj02 } from '../core/geo';
 import { loadMapKeys } from '../core/mapkeys';
 import {
-  MIN_POINTS_FOR_TERRITORY,
+  FiefInfo,
   TerritoryRankResult,
-  TerritoryStats,
+  TrackTerritoryStats,
+  fiefNameFromTrack,
   formatTerritoryArea,
   formatTerritorySpan,
-  hullToGeoPoints,
-  occupiedPoints,
   progressCopy,
-  territoryRank,
-  territoryStats
+  territoryFromTrack,
+  territoryRank
 } from '../core/territory';
 import {
   MAX_ZOOM,
@@ -165,9 +165,13 @@ export struct CityMapView {
   @State private territoryPointText: string = '0';
   @State private territorySpanText: string = '0 m';
   @State private territoryRankTitle: string = '白身';
-  @State private territoryRankDesc: string = '还没有自己的疆域';
-  @State private territoryRankColor: string = '#9CA3AF';
+  @State private territoryRankDesc: string = '沿着步行轨迹走出一片闭合区域即可立封';
+  @State private territoryRankColor: string = '#3B4CE0';
   @State private territorySeal: string = '民';
+  @State private territoryRankOrder: number = 0;
+  @State private territoryCrest: string = 'compass';
+  @State private territoryMotif: string = '测绘四象';
+  @State private territoryFeatureBg: string = '#EBEDF0';
   @State private territoryProgress: number = 0;
   @State private territoryProgressText: string = '';
   @State private territoryHullCount: number = 0;
@@ -237,48 +241,52 @@ export struct CityMapView {
   // 疆域（docs/territory.md）
   // ============================================================
 
-  /** 疆域统计：只统计真实来源 + 有坐标的已收录地点 */
-  private territory(): TerritoryStats {
-    const ids: string[] = [];
-    for (let i = 0; i < this.snapshot.profile.cards.length; i += 1) {
-      ids.push(this.snapshot.profile.cards[i].placeID);
+  private allTrackPoints(): WalkPoint[] {
+    try {
+      return getStoreInstance().track().allPoints();
+    } catch (err) {
+      return [];
     }
-    return territoryStats(occupiedPoints(ids, this.snapshot.places));
+  }
+
+  /** 疆域统计：依据真实步行轨迹包围范围计算 */
+  private territory(): TrackTerritoryStats {
+    return territoryFromTrack(this.allTrackPoints(), this.snapshot.places);
   }
 
   /** 把疆域结果同步到 @State（UI 与 Canvas 共用同一份，避免两处各算一遍） */
   private refreshTerritory(): void {
-    const stats: TerritoryStats = this.territory();
+    const pts: WalkPoint[] = this.allTrackPoints();
+    const stats: TrackTerritoryStats = territoryFromTrack(pts, this.snapshot.places);
     const rank: TerritoryRankResult = territoryRank(stats.areaKm2, stats.pointCount);
+    const fief: FiefInfo = fiefNameFromTrack(pts, stats.enclosedPois, rank.rank, stats);
     this.territoryAreaText = formatTerritoryArea(stats.areaKm2);
     this.territoryPointText = String(stats.pointCount);
     this.territorySpanText = formatTerritorySpan(stats.spanM);
-    this.territoryRankTitle = rank.rank.title;
-    this.territoryRankDesc = rank.rank.desc;
-    this.territoryRankColor = rank.rank.color;
+    this.territoryRankTitle = fief.title;
+    this.territoryRankDesc = stats.hasTerritory ? fief.basis : rank.rank.desc;
+    this.territoryRankColor = stats.hasTerritory ? fief.visual.color : WAColor.amber;
     this.territorySeal = rank.rank.seal;
+    this.territoryRankOrder = rank.rank.order;
+    this.territoryCrest = fief.crest;
+    this.territoryMotif = fief.motif;
+    this.territoryFeatureBg = fief.visual.accentBg;
     this.territoryProgress = rank.progress;
-    this.territoryProgressText = stats.pointCount >= MIN_POINTS_FOR_TERRITORY
+    this.territoryProgressText = stats.hasTerritory
       ? progressCopy(rank)
-      : '至少 3 个真实地点才能围成一片疆域';
+      : (pts.length < 3 ? '沿着步行轨迹走出一片闭合区域即可立封' : '当前轨迹尚未围成闭合区域');
     this.territoryCapped = rank.capped;
     this.territoryHullCount = stats.hullPointCount;
-    this.territoryHasArea = stats.hull.length >= 3;
+    this.territoryHasArea = stats.hasTerritory && stats.hullGeo.length >= 3;
   }
 
-  /** 疆域凸包 → 画布像素（走与地点圆点完全相同的投影，保证严丝合缝） */
+  /** 疆域凸包 → 画布像素（走与轨迹点完全相同的投影，保证严丝合缝） */
   private territoryHullPixels(): MapPixel[] {
     const out: MapPixel[] = [];
-    const ids: string[] = [];
-    for (let i = 0; i < this.snapshot.profile.cards.length; i += 1) {
-      ids.push(this.snapshot.profile.cards[i].placeID);
-    }
-    const points: GeoPoint[] = occupiedPoints(ids, this.snapshot.places);
-    const stats: TerritoryStats = territoryStats(points);
-    if (stats.hull.length < 3) return out;
-    const hullGeo: GeoPoint[] = hullToGeoPoints(stats.hull, points);
-    for (let i = 0; i < hullGeo.length; i += 1) {
-      out.push(this.project(hullGeo[i]));
+    const stats: TrackTerritoryStats = this.territory();
+    if (!stats.hasTerritory || stats.hullGeo.length < 3) return out;
+    for (let i = 0; i < stats.hullGeo.length; i += 1) {
+      out.push(this.project(stats.hullGeo[i]));
     }
     return out;
   }
@@ -925,23 +933,30 @@ export struct CityMapView {
   territoryCard() {
     Column({ space: 10 }) {
       Row({ space: 10 }) {
-        Stack({ alignContent: Alignment.Center }) {
-          Circle()
-            .width(44)
-            .height(44)
-            .fill(this.territoryRankColor)
-          Text(this.territorySeal)
-            .fontSize(21)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(WAColor.iconOnBrand)
-        }
+        TerritoryCrest({
+          crest: this.territoryCrest,
+          strokeColor: this.territoryRankColor,
+          accentBg: this.territoryFeatureBg,
+          rankOrder: this.territoryRankOrder,
+          boxSize: 48
+        })
 
         Column({ space: 2 }) {
-          Text(this.territoryRankTitle)
-            .fontSize(WAFont.titleSm)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(WAColor.ink)
-            .maxLines(1)
+          Row({ space: 6 }) {
+            Text(this.territoryRankTitle)
+              .fontSize(WAFont.titleSm)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(WAColor.ink)
+              .maxLines(1)
+            if (this.territoryHasArea && this.territoryMotif.length > 0) {
+              Text(this.territoryMotif)
+                .fontSize(WAFont.micro)
+                .fontColor(this.territoryRankColor)
+                .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                .backgroundColor(this.territoryFeatureBg)
+                .borderRadius(WASize.chipRadius)
+            }
+          }
           Text(this.territoryRankDesc)
             .fontSize(WAFont.microSm)
             .fontColor(WAColor.ink2)
@@ -959,7 +974,7 @@ export struct CityMapView {
         Row() {
           this.territoryMetric(this.territoryAreaText, '疆域面积')
           Divider().vertical(true).height(24).strokeWidth(1).color(WAColor.line)
-          this.territoryMetric(this.territoryPointText, '占领地点')
+          this.territoryMetric(this.territoryPointText, '探索格')
           Divider().vertical(true).height(24).strokeWidth(1).color(WAColor.line)
           this.territoryMetric(this.territorySpanText, '最长跨度')
         }
@@ -1028,11 +1043,10 @@ export struct CityMapView {
     .alignItems(HorizontalAlign.Center)
   }
 
-  /** 「X 的疆域由 N 个边界点围成」（与 Web mymapHTML 的 note 一致） */
   private formatHullNote(): string {
-    if (!this.territoryHasArea) return '至少 3 个真实地点才能围成一片疆域';
-    return this.territoryAreaText + ' 的疆域由 ' + String(this.territoryHullCount) +
-      ' 个边界点围成 · 再开新地点可以扩大范围';
+    if (!this.territoryHasArea) return '沿步行轨迹围出一片区域即可立封';
+    return this.territoryAreaText + ' 的领地由步行轨迹围出（' + String(this.territoryHullCount) +
+      ' 个边界点） · 继续步行可拓展版图';
   }
 
   @Builder

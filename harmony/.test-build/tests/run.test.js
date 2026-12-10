@@ -4428,6 +4428,147 @@ test('失败文案：网络失败提示不再提及演示模式', () => {
     strict_1.default.equal(text.indexOf('演示模式'), -1);
 });
 // ============================================================
+// 轨迹围合领地 + 趣味爵位命名 + 纹章 / 同频码
+// ============================================================
+test('轨迹领地：共线点或无轨迹不能围出领地，闭合环路才可占领', () => {
+    const emptyStats = (0, territory_1.territoryFromTrack)([], []);
+    strict_1.default.equal(emptyStats.hasTerritory, false);
+    strict_1.default.equal(emptyStats.areaM2, 0);
+    // 直线往返共 3 点几乎无面积 → 不能占领
+    const base = { latitude: 32.06, longitude: 118.77 };
+    const p2 = (0, geo_1.offset)(base, 120, 90);
+    const p3 = (0, geo_1.offset)(base, 240, 90);
+    const lineTrack = [
+        { latitude: base.latitude, longitude: base.longitude, time: 1000, accuracy: 8 },
+        { latitude: p2.latitude, longitude: p2.longitude, time: 20000, accuracy: 8 },
+        { latitude: p3.latitude, longitude: p3.longitude, time: 40000, accuracy: 8 }
+    ];
+    const lineStats = (0, territory_1.territoryFromTrack)(lineTrack, []);
+    strict_1.default.equal(lineStats.hasTerritory, false, '共线步行轨迹面积应不足阈值');
+    // 闭合矩形步行轨迹（约 150m × 150m = 22500m²）→ 构成领地，并过滤粗精度噪点
+    const c1 = base;
+    const c2 = (0, geo_1.offset)(base, 150, 90);
+    const c3 = (0, geo_1.offset)(c2, 150, 0);
+    const c4 = (0, geo_1.offset)(base, 150, 0);
+    const loopTrack = [
+        { latitude: c1.latitude, longitude: c1.longitude, time: 1000, altitude: 12, accuracy: 8 },
+        { latitude: c2.latitude, longitude: c2.longitude, time: 60000, altitude: 16, accuracy: 10 },
+        { latitude: 39.9, longitude: 116.4, time: 90000, accuracy: 250 }, // accuracy > 120m 应过滤
+        { latitude: c3.latitude, longitude: c3.longitude, time: 120000, altitude: 45, accuracy: 9 },
+        { latitude: c4.latitude, longitude: c4.longitude, time: 180000, altitude: 22, accuracy: 11 }
+    ];
+    const loopStats = (0, territory_1.territoryFromTrack)(loopTrack, []);
+    strict_1.default.equal(loopStats.hasTerritory, true);
+    strict_1.default.ok(loopStats.areaM2 > 18000 && loopStats.areaM2 < 26000, '实际围合面积应在 22500m² 附近');
+    strict_1.default.ok(loopStats.elevationGainM >= 25, '爬升应包含 +33m');
+    strict_1.default.ok(loopStats.exploredCells >= 1, '至少点亮 1 个 200m 探索格');
+});
+test('轨迹分段：长跳跃或超速漂移自动分段，不画飞线', () => {
+    const a = { latitude: 32.06, longitude: 118.77 };
+    const b = (0, geo_1.offset)(a, 100, 90);
+    const far = (0, geo_1.offset)(a, 4000, 90); // > 2500m 跳跃
+    const segs = (0, territory_1.segmentTrackPoints)([
+        { latitude: a.latitude, longitude: a.longitude, time: 1000 },
+        { latitude: b.latitude, longitude: b.longitude, time: 50000 },
+        { latitude: far.latitude, longitude: far.longitude, time: 60000 }
+    ]);
+    strict_1.default.equal(segs.length, 2, '超过 2500m 跳跃应断开为两段轨迹');
+});
+test('趣味爵位命名：按爬升高度、围合地标与面积生成「特征/地标-爵位」', () => {
+    const base = { latitude: 32.06, longitude: 118.77 };
+    const mkLoop = (sideM, altMax) => {
+        const c1 = base;
+        const c2 = (0, geo_1.offset)(base, sideM, 90);
+        const c3 = (0, geo_1.offset)(c2, sideM, 0);
+        const c4 = (0, geo_1.offset)(base, sideM, 0);
+        const corners = [c1, c2, c3, c4];
+        const pts = [];
+        const stepsPerEdge = Math.max(1, Math.ceil(sideM / 1500));
+        let t = 1000;
+        for (let e = 0; e < corners.length; e += 1) {
+            const a = corners[e];
+            const b = corners[(e + 1) % corners.length];
+            for (let s = 0; s < stepsPerEdge; s += 1) {
+                const f = s / stepsPerEdge;
+                const alt = e === 2 && s === 0 ? altMax : 12 + s;
+                pts.push({
+                    latitude: a.latitude + (b.latitude - a.latitude) * f,
+                    longitude: a.longitude + (b.longitude - a.longitude) * f,
+                    time: t,
+                    altitude: alt,
+                    accuracy: 8
+                });
+                t += 600000;
+            }
+        }
+        return pts;
+    };
+    // 无领地 → 白身
+    const emptyStats = (0, territory_1.territoryFromTrack)([], []);
+    const emptyRank = (0, territory_1.territoryRank)(emptyStats.areaKm2, emptyStats.pointCount);
+    const nobody = (0, territory_1.fiefNameFromTrack)([], [], emptyRank.rank, emptyStats);
+    strict_1.default.equal(nobody.title, '白身');
+    strict_1.default.equal(nobody.featureKey, 'plain');
+    // ~4.20 km² (2050m × 2050m) + 爬升 >= 25m → 高地-伯爵
+    const highTrack = mkLoop(2050, 52);
+    const highStats = (0, territory_1.territoryFromTrack)(highTrack, []);
+    const highRank = (0, territory_1.territoryRank)(highStats.areaKm2);
+    strict_1.default.equal(highRank.rank.title, '伯爵');
+    const earlFief = (0, territory_1.fiefNameFromTrack)(highTrack, [], highRank.rank, highStats);
+    strict_1.default.equal(earlFief.featureKey, 'highland');
+    strict_1.default.equal(earlFief.title, '高地-伯爵');
+    // ~31.36 km² (5600m × 5600m) + 围合地标 玄武湖 → 玄武湖-公爵
+    const bigTrack = mkLoop(5600, 14);
+    const centerGeo = (0, geo_1.offset)(base, 500, 90);
+    const xuanwuPlace = {
+        id: 'real-osm-xwl',
+        name: '玄武湖公园',
+        area: types_1.Area.River,
+        category: 'lake',
+        emoji: '🌊',
+        rarity: types_1.Rarity.Hidden,
+        why: '城市中心湖泊',
+        task: '沿着堤岸走一段',
+        hints: [],
+        mapPoint: { x: 0.5, y: 0.5 },
+        radiusMeters: 40,
+        coordinate: { latitude: centerGeo.latitude, longitude: centerGeo.longitude },
+        address: '玄武区',
+        source: 'osm'
+    };
+    const bigStats = (0, territory_1.territoryFromTrack)(bigTrack, [xuanwuPlace]);
+    const bigRank = (0, territory_1.territoryRank)(bigStats.areaKm2);
+    strict_1.default.equal(bigRank.rank.title, '公爵');
+    const dukeFief = (0, territory_1.fiefNameFromTrack)(bigTrack, [xuanwuPlace], bigRank.rank, bigStats);
+    strict_1.default.equal((0, territory_1.preserveLandmarkName)('玄武湖公园'), '玄武湖');
+    strict_1.default.equal(dukeFief.title, '玄武湖-公爵');
+    strict_1.default.equal(dukeFief.featureKey, 'waterfront');
+    // 分享卡布局透传纹章名与轨迹线
+    const layout = (0, sharecard_1.shareCardLayout)(bigStats, bigRank, 1777593600000, dukeFief, bigStats.trackSegmentsFlat);
+    strict_1.default.equal(layout.title, '玄武湖-公爵');
+    strict_1.default.equal(layout.crest, 'wave');
+    strict_1.default.ok(layout.trackSegments !== undefined && layout.trackSegments.length === 1);
+    strict_1.default.equal((0, sharecard_1.fitSegmentsToBox)(bigStats.trackSegmentsFlat, bigStats.hull, 0, 0, 292, 292).length, 1);
+});
+test('同频暗号：支持刷新暗号与加入/退出好友同频代码并持久化', async () => {
+    const kv = new persistence_1.MemoryKV();
+    await (0, store_1.initStore)(kv, true);
+    const store = (0, store_1.getStore)();
+    const initialCode = store.snapshot().togetherCode;
+    strict_1.default.ok(initialCode.length >= 6);
+    const nextCode = store.regenerateTogetherCode();
+    strict_1.default.notEqual(nextCode, initialCode, '换一个应生成新同频暗号');
+    strict_1.default.equal(store.snapshot().togetherCode, nextCode);
+    strict_1.default.equal(store.joinTogetherCode('  ab9921  '), true);
+    strict_1.default.equal(store.snapshot().joinedTogetherCode, 'AB9921');
+    strict_1.default.equal(store.joinTogetherCode('!@#'), false, '非法暗号应拒绝');
+    await (0, store_1.initStore)(kv, true);
+    strict_1.default.equal((0, store_1.getStore)().snapshot().togetherCode, nextCode, '新暗号应在重启后保留');
+    strict_1.default.equal((0, store_1.getStore)().snapshot().joinedTogetherCode, 'AB9921', '加入的好友暗号应在重启后保留');
+    strict_1.default.equal((0, store_1.getStore)().joinTogetherCode(''), true);
+    strict_1.default.equal((0, store_1.getStore)().snapshot().joinedTogetherCode, undefined);
+});
+// ============================================================
 // Runner
 // ============================================================
 async function main() {

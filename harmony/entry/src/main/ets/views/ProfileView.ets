@@ -15,7 +15,7 @@
  */
 
 import { AppSnapshot } from '../core/contract';
-import { Achievement } from '../core/types';
+import { Achievement, WalkPoint } from '../core/types';
 import {
   WaMicroLabel,
   WaProgressBar,
@@ -23,18 +23,18 @@ import {
   WaToastBar,
   StatItem
 } from '../components/Common';
+import { TerritoryCrest } from '../components/TerritoryCrest';
 import { achievementsOf, emptySnapshot, readSnapshot } from '../components/StoreBridge';
 import {
-  MIN_POINTS_FOR_TERRITORY,
-  NEED_MORE_POINTS_HINT,
+  FiefInfo,
   TERRITORY_RANKS,
   TerritoryRankResult,
-  TerritoryStats,
+  TrackTerritoryStats,
+  fiefNameFromTrack,
   formatTerritoryArea,
   formatTerritorySpan,
-  needMorePointsCopy,
   progressCopy,
-  territoryFromCards,
+  territoryFromTrack,
   territoryRank
 } from '../core/territory';
 import { getStore, getStoreInstance } from '../core/store';
@@ -86,10 +86,13 @@ export struct ProfileView {
   @State private territoryAreaText: string = '0 m²';
   @State private territorySpanText: string = '0 m';
   @State private territoryRankTitle: string = '白身';
-  @State private territoryRankDesc: string = '还没有自己的疆域';
-  @State private territoryRankColor: string = '#9CA3AF';
+  @State private territoryRankDesc: string = '沿着步行轨迹走出一片闭合区域即可立封';
+  @State private territoryRankColor: string = '#3B4CE0';
   @State private territoryRankSeal: string = '民';
   @State private territoryRankOrder: number = 0;
+  @State private territoryCrest: string = 'compass';
+  @State private territoryMotif: string = '测绘四象';
+  @State private territoryFeatureBg: string = '#EBEDF0';
   @State private territoryProgress: number = 0;
   @State private territoryProgressText: string = '';
   @State private territoryEnough: boolean = false;
@@ -157,23 +160,34 @@ export struct ProfileView {
    * 不缓存的话每帧要跑十几遍这个循环。缓存在 load() 里做一次即可。
    */
   private refreshTerritory(): void {
-    const stats: TerritoryStats = territoryFromCards(this.cardPlaceIDs(), this.snapshot.places);
+    let trackPoints: WalkPoint[] = [];
+    try {
+      trackPoints = getStoreInstance().track().allPoints();
+    } catch (err) {
+      trackPoints = [];
+    }
+    const stats: TrackTerritoryStats = territoryFromTrack(trackPoints, this.snapshot.places);
     const rank: TerritoryRankResult = territoryRank(stats.areaKm2, stats.pointCount);
+    const fief: FiefInfo = fiefNameFromTrack(trackPoints, stats.enclosedPois, rank.rank, stats);
     this.territoryPointCount = stats.pointCount;
     this.territoryAreaText = formatTerritoryArea(stats.areaKm2);
     this.territorySpanText = formatTerritorySpan(stats.spanM);
-    this.territoryRankTitle = rank.rank.title;
-    this.territoryRankDesc = rank.rank.desc;
-    this.territoryRankColor = rank.rank.color;
+    this.territoryRankTitle = fief.title;
+    this.territoryRankDesc = stats.hasTerritory ? fief.basis : rank.rank.desc;
+    this.territoryRankColor = stats.hasTerritory ? fief.visual.color : WAColor.amber;
     this.territoryRankSeal = rank.rank.seal;
     this.territoryRankOrder = rank.rank.order;
+    this.territoryCrest = fief.crest;
+    this.territoryMotif = fief.motif;
+    this.territoryFeatureBg = fief.visual.accentBg;
     this.territoryProgress = rank.progress;
     this.territoryProgressText = rank.next === undefined
       ? '已是最高爵位'
       : progressCopy(rank);
-    this.territoryEnough = stats.pointCount >= MIN_POINTS_FOR_TERRITORY;
-    this.territoryNeedText = needMorePointsCopy(stats.pointCount);
-    // 点数门槛（docs §三）
+    this.territoryEnough = stats.hasTerritory;
+    this.territoryNeedText = trackPoints.length < 3
+      ? '沿着步行轨迹走出一片闭合范围即可立封'
+      : '当前轨迹尚未围成闭合区域，再多绕半条街即可成型';
     this.territoryCapped = rank.capped;
     this.territoryBlockedTitle = rank.next === undefined ? '' : rank.next.title;
   }
@@ -401,26 +415,32 @@ export struct ProfileView {
   @Builder
   territoryCard() {
     Column({ space: 12 }) {
-      // 头：印章 + 爵位名/释义 + 地图·分享
+      // 头：地貌纹章 + 领地封号/特征依据 + 地图·分享
       Row({ space: 12 }) {
-        Stack({ alignContent: Alignment.Center }) {
-          Circle()
-            .width(this.winWidth >= WASize.wideBreakpoint ? 56 : 52)
-            .height(this.winWidth >= WASize.wideBreakpoint ? 56 : 52)
-            .fill(this.territoryRankColor)
-
-          Text(this.territoryRankSeal)
-            .fontSize(this.winWidth >= WASize.wideBreakpoint ? 26 : 24)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(WAColor.iconOnBrand)
-        }
+        TerritoryCrest({
+          crest: this.territoryCrest,
+          strokeColor: this.territoryRankColor,
+          accentBg: this.territoryFeatureBg,
+          rankOrder: this.territoryRankOrder,
+          boxSize: this.winWidth >= WASize.wideBreakpoint ? 56 : 52
+        })
 
         Column({ space: 3 }) {
-          Text(this.territoryRankTitle)
-            .fontSize(WAFont.titleSm)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(WAColor.ink)
-            .maxLines(1)
+          Row({ space: 6 }) {
+            Text(this.territoryRankTitle)
+              .fontSize(WAFont.titleSm)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(WAColor.ink)
+              .maxLines(1)
+            if (this.territoryEnough && this.territoryMotif.length > 0) {
+              Text(this.territoryMotif)
+                .fontSize(WAFont.micro)
+                .fontColor(this.territoryRankColor)
+                .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                .backgroundColor(this.territoryFeatureBg)
+                .borderRadius(WASize.chipRadius)
+            }
+          }
 
           Text(this.territoryRankDesc)
             .fontSize(WAFont.microSm)
@@ -431,7 +451,7 @@ export struct ProfileView {
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
 
-        // 地图 + 分享（对齐 Web territory__actions 的两个按钮）
+        // 地图 + 分享
         Row({ space: 6 }) {
           Button() {
             Text('地图')
@@ -474,7 +494,7 @@ export struct ProfileView {
         Row() {
           this.territoryMetric(this.territoryAreaText, '疆域面积')
           Divider().vertical(true).height(26).strokeWidth(1).color(WAColor.line)
-          this.territoryMetric(String(this.territoryPointCount), '占领地点')
+          this.territoryMetric(String(this.territoryPointCount), '探索格')
           Divider().vertical(true).height(26).strokeWidth(1).color(WAColor.line)
           this.territoryMetric(this.territorySpanText, '最长跨度')
         }
@@ -518,7 +538,7 @@ export struct ProfileView {
             .fontColor(WAColor.ink)
             .width('100%')
 
-          Text(NEED_MORE_POINTS_HINT)
+          Text('根据步行轨迹围成的范围自动识别地形、计算面积并立封')
             .fontSize(WAFont.microSm)
             .fontColor(WAColor.ink3)
             .width('100%')

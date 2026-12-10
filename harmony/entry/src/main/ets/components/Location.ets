@@ -315,7 +315,7 @@ export class GeoWatcher {
   private listener: (location: geoLocationManager.Location) => void;
   private request: geoLocationManager.LocationRequest;
 
-  private onLocation: (point: GeoPoint, accuracyMeters: number) => void;
+  private onLocation: (point: GeoPoint, accuracyMeters: number, altitudeMeters?: number) => void;
   private fixFilter: WalkingFixFilter = new WalkingFixFilter();
 
   /** 最近一次「收到定位」的时间戳（ms）；用于判断订阅是否还活着 */
@@ -329,7 +329,7 @@ export class GeoWatcher {
   /** 兜底轮询定时器句柄，-1 表示未启动 */
   private pollTimer: number = -1;
 
-  constructor(onLocation: (point: GeoPoint, accuracyMeters: number) => void) {
+  constructor(onLocation: (point: GeoPoint, accuracyMeters: number, altitudeMeters?: number) => void) {
     this.onLocation = onLocation;
     this.request = {
       priority: geoLocationManager.LocationRequestPriority.ACCURACY,
@@ -384,6 +384,10 @@ export class GeoWatcher {
     if (!isFinite(accuracy) || accuracy > MAX_WALKING_FIX_ACCURACY_METERS) {
       return;
     }
+    const altitude: number | undefined =
+      isFinite(location.altitude) && location.altitude > -200 && location.altitude < 9000
+        ? location.altitude
+        : undefined;
     const now: number = Date.now();
     const point: GeoPoint = {
       latitude: location.latitude,
@@ -391,22 +395,27 @@ export class GeoWatcher {
     };
     const filtered: GeoPoint | undefined = this.fixFilter.accept(point, accuracy, now);
     if (filtered !== undefined) {
-      this.markDelivered(filtered, accuracy, now);
+      this.markDelivered(filtered, accuracy, now, altitude);
       return;
     }
     // 过滤器把它丢了（位移 < 3m 的抖动）——但界面不能因此长时间不更新：
     // 超过 STALE_UI_MS 没有真正刷新，就把当前点直接推给 UI（不再等过滤器攒够位移）。
     if (now - this.lastDeliveredAt >= STALE_UI_MS) {
-      this.markDelivered(point, accuracy, now);
+      this.markDelivered(point, accuracy, now, altitude);
     }
   }
 
   /** 真正交付一次定位：刷新时间戳 + 通知 UI */
-  private markDelivered(point: GeoPoint, accuracyMeters: number, at: number): void {
+  private markDelivered(
+    point: GeoPoint,
+    accuracyMeters: number,
+    at: number,
+    altitudeMeters?: number
+  ): void {
     this.lastFixAt = at;
     this.lastDeliveredAt = at;
     this.updateMoveHeading(point);
-    this.onLocation(point, accuracyMeters);
+    this.onLocation(point, accuracyMeters, altitudeMeters);
   }
 
   /** 用相邻两次定位点推算移动方向，写入 moveHeading */

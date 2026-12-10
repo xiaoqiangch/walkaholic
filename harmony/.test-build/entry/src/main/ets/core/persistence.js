@@ -417,6 +417,14 @@ function decodeExtras(record) {
     const currentCard = decodeCard(extrasRecord['currentCard']);
     if (currentCard !== undefined)
         extras.currentCard = currentCard;
+    const togetherCodeSalt = extrasRecord['togetherCodeSalt'];
+    if (typeof togetherCodeSalt === 'number' && isFinite(togetherCodeSalt)) {
+        extras.togetherCodeSalt = togetherCodeSalt;
+    }
+    const joinedTogetherCode = extrasRecord['joinedTogetherCode'];
+    if (typeof joinedTogetherCode === 'string' && joinedTogetherCode.length > 0) {
+        extras.joinedTogetherCode = joinedTogetherCode;
+    }
     return extras;
 }
 // ============================================================
@@ -464,6 +472,11 @@ function serializableExtras(extras) {
         copy.revealSerial = extras.revealSerial;
     if (extras.currentCard !== undefined)
         copy.currentCard = extras.currentCard;
+    if (extras.togetherCodeSalt !== undefined)
+        copy.togetherCodeSalt = extras.togetherCodeSalt;
+    if (extras.joinedTogetherCode !== undefined && extras.joinedTogetherCode.length > 0) {
+        copy.joinedTogetherCode = extras.joinedTogetherCode;
+    }
     return copy;
 }
 /** 保存 profile + extras（JSON；写失败静默忽略，不打断 UI） */

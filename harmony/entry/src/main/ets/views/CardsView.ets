@@ -52,7 +52,7 @@ import { formatShortDate } from '../components/Format';
 import { toImageUri } from '../components/PhotoPick';
 import { categorySymbol } from '../components/WaSymbol';
 import { waToast } from '../components/Async';
-import { getStore } from '../core/store';
+import { getStore, isRealPlaceSource } from '../core/store';
 
 enum CardFilter {
   All = 'all',
@@ -81,9 +81,12 @@ const FILTERS: FilterInfo[] = [
 @Component
 export struct CardsView {
   @Prop @Watch('onRevisionChanged') revision: number = 0;
+  @Prop @Watch('onInitialPlaceChanged') initialPlaceID: string = '';
   @Prop winWidth: number = 400;
   @Prop winHeight: number = 800;
 
+  onClearInitialPlace: () => void = () => {
+  };
   onChanged: () => void = () => {
   };
   /** 点用户惊喜 → 由 Index 打开探寻面板 */
@@ -107,10 +110,23 @@ export struct CardsView {
   aboutToAppear(): void {
     this.load();
     this.loadAccountBase();
+    this.applyInitialPlace();
   }
 
   onRevisionChanged(propName: string): void {
     this.load();
+    this.applyInitialPlace();
+  }
+
+  onInitialPlaceChanged(propName: string): void {
+    this.applyInitialPlace();
+  }
+
+  private applyInitialPlace(): void {
+    if (this.initialPlaceID.length > 0 && this.isCollected(this.initialPlaceID)) {
+      this.selectedPlaceID = this.initialPlaceID;
+      this.onClearInitialPlace();
+    }
   }
 
   private loadAccountBase(): void {
@@ -992,19 +1008,40 @@ export struct CardsView {
             waToast(nextDone ? '小任务完成 · 惊喜值 +5' : '已取消完成');
           })
 
-          Button() {
-            Text('关闭')
-              .fontSize(WAFont.bodySm)
-              .fontColor(WAColor.ink2)
+          Row({ space: 10 }) {
+            Button() {
+              Text('关闭')
+                .fontSize(WAFont.bodySm)
+                .fontColor(WAColor.ink2)
+            }
+            .type(ButtonType.Capsule)
+            .height(42)
+            .layoutWeight(1)
+            .backgroundColor(WAColor.paper2)
+            .border({ width: 1, color: WAColor.line, radius: WASize.chipRadius })
+            .onClick(() => {
+              this.selectedPlaceID = '';
+            })
+
+            if (place.coordinate !== undefined && isRealPlaceSource(place.source)) {
+              Button() {
+                Text('再去一次')
+                  .fontSize(WAFont.bodySm)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(WAColor.iconOnBrand)
+              }
+              .type(ButtonType.Capsule)
+              .height(42)
+              .layoutWeight(1)
+              .backgroundColor(WAColor.amber)
+              .onClick(() => {
+                const targetID: string = place.id;
+                this.selectedPlaceID = '';
+                this.onExplorePlace(targetID);
+              })
+            }
           }
-          .type(ButtonType.Capsule)
-          .height(42)
           .width('100%')
-          .backgroundColor(WAColor.paper2)
-          .border({ width: 1, color: WAColor.line, radius: WASize.chipRadius })
-          .onClick(() => {
-            this.selectedPlaceID = '';
-          })
         }
         .width('100%')
         .padding(20)

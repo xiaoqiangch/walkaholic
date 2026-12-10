@@ -158,7 +158,7 @@ struct BoxSetupSheet: View {
 
             if store.selectedScope == .roam {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("5–15 公里内的兴趣点也能刷到：选中后会先带你开车到目的地 1 公里左右停车，剩下的路再步行探索。", systemImage: "car")
+                    Label("10–20 公里内的兴趣点也能刷到：选中后会先带你开车到目的地 1 公里左右停车，剩下的路再步行探索。", systemImage: "car")
                         .fixedSize(horizontal: false, vertical: true)
                     Label("开车段不给线索、不画路线；进入停车圈（或点「已停车」）后才开始解锁线索。", systemImage: "lock")
                         .fixedSize(horizontal: false, vertical: true)
@@ -330,7 +330,7 @@ struct BoxSetupSheet: View {
 
     private var previewSummaryText: String {
         let scopeText = store.selectedScope == .roam
-            ? "远程漫游 5–15 公里"
+            ? "远程漫游 10–20 公里"
             : "\(store.selectedDuration.rawValue) 分钟步行"
         let areaText: String
         if store.selectedScope == .roam {
@@ -377,7 +377,7 @@ struct BoxSetupSheet: View {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
                     Text(searchHint ?? (store.selectedScope == .roam
-                                        ? "正在 5–15 公里内找值得开过去的地方…"
+                                        ? "正在 10–20 公里内找值得开过去的地方…"
                                         : "正在找附近真实存在的地点…"))
                         .font(.footnote)
                         .foregroundStyle(WATheme.ink2)
@@ -487,7 +487,7 @@ struct BoxSetupSheet: View {
             var reports: [POISourceReport] = []
             var dullFallback: POICandidate?
             // 漫游每次要撒 4 个点 × 多个源，代价比附近搜索高，只跑两档。
-            // 重试只放宽候选挑选质量，距离始终限制在 5–15 公里。
+            // 重试只放宽候选挑选质量，距离始终限制在 10–20 公里。
             let tierIndices: [Int] = scope == .roam
                 ? (extraWide ? [1] : [0, 1])
                 : Array((extraWide ? 2 : 0)..<POISelection.tiers.count)
@@ -542,7 +542,7 @@ struct BoxSetupSheet: View {
     private static func tierHint(_ tier: Int, scope: ExploreScope = .walk) -> String {
         if scope == .roam {
             switch tier {
-            case 1: return "5–15 公里内再放宽条件找找…"
+            case 1: return "10–20 公里内再放宽条件找找…"
             default: return "再往外扩一圈，看看更远的地方…"
             }
         }

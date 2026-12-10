@@ -14,11 +14,34 @@ public struct WalkPoint: Codable, Hashable, Sendable {
     public let latitude: Double
     public let longitude: Double
     public let time: Date
+    public let altitude: Double?
+    public let accuracy: Double?
 
-    public init(latitude: Double, longitude: Double, time: Date) {
+    public init(
+        latitude: Double,
+        longitude: Double,
+        time: Date,
+        altitude: Double? = nil,
+        accuracy: Double? = nil
+    ) {
         self.latitude = latitude
         self.longitude = longitude
         self.time = time
+        self.altitude = altitude
+        self.accuracy = accuracy
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case latitude, longitude, time, altitude, accuracy
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        latitude = try container.decode(Double.self, forKey: .latitude)
+        longitude = try container.decode(Double.self, forKey: .longitude)
+        time = try container.decode(Date.self, forKey: .time)
+        altitude = try container.decodeIfPresent(Double.self, forKey: .altitude)
+        accuracy = try container.decodeIfPresent(Double.self, forKey: .accuracy)
     }
 
     public var coordinate: GeoPoint { GeoPoint(latitude: latitude, longitude: longitude) }
@@ -48,7 +71,12 @@ public final class WalkTrackStore: @unchecked Sendable {
 
     /// 追加一个轨迹点；间距太近会被忽略。返回是否真的记下了。
     @discardableResult
-    public func append(_ point: GeoPoint, at time: Date = Date()) -> Bool {
+    public func append(
+        _ point: GeoPoint,
+        at time: Date = Date(),
+        altitude: Double? = nil,
+        accuracy: Double? = nil
+    ) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         if let last = points.last {
@@ -58,7 +86,17 @@ public final class WalkTrackStore: @unchecked Sendable {
                 return false
             }
         }
-        points.append(WalkPoint(latitude: point.latitude, longitude: point.longitude, time: time))
+        let validAltitude = (altitude?.isFinite == true && (altitude ?? -999) > -200 && (altitude ?? 99999) < 9000) ? altitude : nil
+        let validAccuracy = (accuracy?.isFinite == true && (accuracy ?? -1) >= 0) ? accuracy : nil
+        points.append(
+            WalkPoint(
+                latitude: point.latitude,
+                longitude: point.longitude,
+                time: time,
+                altitude: validAltitude,
+                accuracy: validAccuracy
+            )
+        )
         if points.count > Self.maxPoints { compressLocked() }
         persistLocked()
         return true

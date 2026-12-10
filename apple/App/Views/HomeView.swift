@@ -225,7 +225,7 @@ struct HomeView: View {
     /// 这里放「4 个方向」，对应罗盘的四向探索，信息不重复。
     private var readoutItems: [(String, String?, String)] {
         if store.selectedScope == .roam {
-            return [("5–15", "km", "环带"), ("?", nil, "目的地")]
+            return [("10–20", "km", "环带"), ("?", nil, "目的地")]
         }
         return [
             (WAFormat.distanceKilometers(store.selectedDuration.radiusMeters).replacingOccurrences(of: " km", with: ""),

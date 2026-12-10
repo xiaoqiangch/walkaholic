@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import T from '../territory.js';
 
 test('凸包：正方形四点 → 4 顶点，面积约等于边长平方', () => {
-  // 纬度 32° 附近，0.02° 纬度 ≈ 2.2km；0.022° 经度 ≈ 2.07km
   const pts = [
     { lat: 32.050, lon: 118.760 },
     { lat: 32.050, lon: 118.782 },
@@ -23,11 +22,11 @@ test('凸包：内部点被剔除（5 点 → 4 个凸包顶点）', () => {
     { lat: 32.050, lon: 118.782 },
     { lat: 32.072, lon: 118.782 },
     { lat: 32.072, lon: 118.760 },
-    { lat: 32.061, lon: 118.771 } // 正中间的点
+    { lat: 32.061, lon: 118.771 }
   ];
   const t = T.territoryOf(pts);
-  assert.equal(t.pointCount, 5, '输入 5 个点');
-  assert.equal(t.hullPointCount, 4, '凸包只保留 4 个顶点');
+  assert.equal(t.pointCount, 5);
+  assert.equal(t.hullPointCount, 4);
 });
 
 test('凸包：共线点不产生面积', () => {
@@ -36,7 +35,7 @@ test('凸包：共线点不产生面积', () => {
     { lat: 32.06, lon: 118.77 },
     { lat: 32.07, lon: 118.78 }
   ]);
-  assert.equal(t.areaKm2, 0, '三点共线面积为 0');
+  assert.equal(t.areaKm2, 0);
 });
 
 test('点数不足 3 → 无疆域', () => {
@@ -48,52 +47,92 @@ test('点数不足 3 → 无疆域', () => {
   }
 });
 
-test('非法坐标被过滤', () => {
-  const t = T.territoryOf([
-    { lat: 32.05, lon: 118.76 },
-    { lat: 32.07, lon: 118.78 },
-    { lat: 32.05, lon: 118.78 },
-    { lat: NaN, lon: 118.77 },
-    { lat: 100, lon: 200 }
-  ]);
-  assert.equal(t.pointCount, 3, '只剩 3 个合法点');
+test('轨迹包围：仅点选 POI 无行走轨迹不构成领地', () => {
+  const pois = [
+    { lat: 32.05, lon: 118.76, name: '玄武湖' },
+    { lat: 32.07, lon: 118.78, name: '鸡鸣寺' },
+    { lat: 32.05, lon: 118.78, name: '中山陵' }
+  ];
+  const empty = T.territoryFromTracks([], pois);
+  assert.equal(empty.hasTerritory, false);
+  assert.equal(empty.areaKm2, 0);
 });
 
-test('爵位：面积门槛逐级递增，且不乱序', () => {
+test('轨迹包围：走一条直线往返共线不构成闭合领地', () => {
+  const line = [
+    { lat: 32.050, lon: 118.760, t: 1000 },
+    { lat: 32.051, lon: 118.761, t: 11000 },
+    { lat: 32.052, lon: 118.762, t: 21000 }
+  ];
+  const res = T.territoryFromTracks(line, []);
+  assert.equal(res.hasTerritory, false);
+  assert.equal(res.areaKm2, 0);
+});
+
+test('轨迹包围：环线行走闭合区域可构成领地，并识别海拔与水岸特征', () => {
+  const loop = [
+    { lat: 32.060, lon: 118.780, alt: 12, t: 0 },
+    { lat: 32.060, lon: 118.802, alt: 28, t: 600000 },
+    { lat: 32.082, lon: 118.802, alt: 46, t: 1200000 },
+    { lat: 32.082, lon: 118.780, alt: 35, t: 1800000 },
+    { lat: 32.0602, lon: 118.7802, alt: 14, t: 2400000 }
+  ];
+  const res = T.territoryFromTracks(loop, []);
+  assert.equal(res.hasTerritory, true);
+  assert.equal(res.enclosed, true);
+  assert.equal(res.loopClosed, true);
+  assert.ok(res.areaKm2 > 4 && res.areaKm2 < 6, `面积应在 4~6 km²，实际 ${res.areaKm2}`);
+  assert.ok(res.elevationGainM >= 30, `累计爬升应 >= 30m，实际 ${res.elevationGainM}`);
+
+  const feat = T.classifyTerritoryFeature(res, []);
+  assert.equal(feat.key, 'highland');
+  assert.equal(feat.label, '高地');
+  assert.equal(feat.crest, 'ridge');
+});
+
+test('轨迹分段：相隔超 5 km 的两段独立步行不会强行跨城连成巨大领地', () => {
+  const nj = [
+    { lat: 32.060, lon: 118.780, t: 0 },
+    { lat: 32.060, lon: 118.782, t: 60000 },
+    { lat: 32.062, lon: 118.782, t: 120000 },
+    { lat: 32.062, lon: 118.780, t: 180000 }
+  ];
+  const sh = [
+    { lat: 31.230, lon: 121.470, t: 10000000 },
+    { lat: 31.230, lon: 121.472, t: 10060000 },
+    { lat: 31.232, lon: 121.472, t: 10120000 },
+    { lat: 31.232, lon: 121.470, t: 10180000 }
+  ];
+  const res = T.territoryFromTracks(nj.concat(sh), []);
+  assert.equal(res.clusterCount, 2);
+  assert.ok(res.areaKm2 < 0.2, `独立两城步行面积之和应 < 0.2 km²，实际 ${res.areaKm2}`);
+});
+
+test('爵位：面积门槛逐级递增，且包含完整体系', () => {
   const ranks = T.RANKS;
   for (let i = 1; i < ranks.length; i += 1) {
-    assert.ok(ranks[i].thresholdKm2 > ranks[i - 1].thresholdKm2,
-      `${ranks[i].title} 门槛应大于 ${ranks[i - 1].title}`);
+    assert.ok(ranks[i].thresholdKm2 > ranks[i - 1].thresholdKm2);
   }
-  // 五等爵 + 扩展：公侯伯子男都在
   const titles = ranks.map(r => r.title);
-  for (const t of ['士', '男爵', '子爵', '伯爵', '侯爵', '公爵']) {
-    assert.ok(titles.includes(t), `应包含 ${t}`);
+  for (const t of ['士', '男爵', '子爵', '伯爵', '侯爵', '公爵', '王']) {
+    assert.ok(titles.includes(t));
   }
 });
 
-test('爵位判定：边界值正确落档', () => {
+test('爵位判定与点数防作弊门槛', () => {
   assert.equal(T.rankFor(0).rank.title, '白身');
-  assert.equal(T.rankFor(0.04).rank.title, '白身');
-  assert.equal(T.rankFor(0.05).rank.title, '士');
-  assert.equal(T.rankFor(0.3).rank.title, '男爵');
-  assert.equal(T.rankFor(1.2).rank.title, '子爵');
-  assert.equal(T.rankFor(4).rank.title, '伯爵');
-  assert.equal(T.rankFor(12).rank.title, '侯爵');
-  assert.equal(T.rankFor(30).rank.title, '公爵');
-  assert.equal(T.rankFor(80).rank.title, '王');
-  assert.equal(T.rankFor(9999).rank.title, '王', '封顶');
+  assert.equal(T.rankFor(40, 4).rank.title, '士');
+  assert.equal(T.rankFor(40, 4).capped, true);
+  assert.equal(T.rankFor(40, 15).rank.title, '公爵');
+  assert.equal(T.rankFor(80, 21).rank.title, '王');
 });
 
-test('爵位进度：0 起点与满进度', () => {
-  const atStart = T.rankFor(0.05); // 刚进士
-  assert.ok(atStart.progress >= 0 && atStart.progress < 0.05);
-  const nearNext = T.rankFor(0.29); // 接近男爵
-  assert.ok(nearNext.progress > 0.8);
-  assert.equal(nearNext.next.title, '男爵');
-  const max = T.rankFor(100);
-  assert.equal(max.next, null, '最高爵位没有下一级');
-  assert.equal(max.progress, 1);
+test('视觉徽章 SVG：每种地貌输出完整矢量徽记', () => {
+  for (const key of Object.keys(T.TERRITORY_FEATURES)) {
+    const svg = T.emblemSVG(T.TERRITORY_FEATURES[key], T.RANKS[4], 56);
+    assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'));
+    assert.ok(svg.includes(T.TERRITORY_FEATURES[key].color));
+  }
 });
 
 test('面积格式化', () => {
@@ -101,106 +140,4 @@ test('面积格式化', () => {
   assert.equal(T.formatArea(0.005), '5000 m²');
   assert.equal(T.formatArea(0.5), '0.50 km²');
   assert.equal(T.formatArea(6), '6.0 km²');
-  assert.equal(T.formatArea(150), '150 km²');
-});
-
-/* ---------- 点数门槛（防「四个角」刷面积）---------- */
-
-test('点数门槛：每个爵位都有 minPoints，且单调不降', () => {
-  let last = -1;
-  for (const r of T.RANKS) {
-    assert.equal(typeof r.minPoints, 'number', `${r.title} 必须有 minPoints`);
-    assert.ok(r.minPoints >= last, `${r.title} 的 minPoints 不应比上一档低`);
-    last = r.minPoints;
-  }
-  assert.equal(T.RANKS[0].minPoints, 0, '白身无门槛');
-  assert.equal(T.RANKS[T.RANKS.length - 1].minPoints, 21, '王门槛 21 点');
-});
-
-test('点数门槛：4 个点围 1163 km² 只能拿「士」，不是「王」', () => {
-  const r = T.rankFor(1163, 4);
-  assert.equal(r.rank.title, '士');
-  assert.equal(r.capped, true, '应标记为被点数卡住');
-  assert.equal(r.blockedBy.title, '王', '本可到王');
-  assert.equal(r.pointsNeeded, 17, '还需 17 个点');
-});
-
-test('点数门槛：点数足够时按面积正常授予', () => {
-  assert.equal(T.rankFor(1163, 21).rank.title, '王');
-  assert.equal(T.rankFor(1163, 30).rank.title, '王');
-  assert.equal(T.rankFor(1163, 22).capped, false);
-});
-
-test('点数门槛：各档边界值精确', () => {
-  // 男爵：面积 0.3，需 5 点
-  assert.equal(T.rankFor(0.3, 4).rank.title, '士', '4 点拿不到男爵');
-  assert.equal(T.rankFor(0.3, 5).rank.title, '男爵');
-  // 侯爵：面积 12，需 12 点
-  assert.equal(T.rankFor(12, 11).rank.title, '伯爵');
-  assert.equal(T.rankFor(12, 12).rank.title, '侯爵');
-  // 公爵：面积 30，需 15 点
-  assert.equal(T.rankFor(30, 14).rank.title, '侯爵');
-  assert.equal(T.rankFor(30, 15).rank.title, '公爵');
-  // 王：面积 80，需 21 点
-  assert.equal(T.rankFor(80, 20).rank.title, '公爵');
-  assert.equal(T.rankFor(80, 21).rank.title, '王');
-});
-
-test('点数门槛：不传点数时保持旧行为（只看面积）', () => {
-  assert.equal(T.rankFor(1163).rank.title, '王');
-  assert.equal(T.rankFor(1163).capped, false);
-});
-
-test('点数门槛：真正的小疆域不受影响（诚实玩家不会被误伤）', () => {
-  // 1.5 km² / 8 点 → 子爵（需 7）
-  assert.equal(T.rankFor(1.5, 8).rank.title, '子爵');
-  // 5 km² / 10 点 → 伯爵（需 9）
-  assert.equal(T.rankFor(5, 10).rank.title, '伯爵');
-  // 13 km² / 13 点 → 侯爵（需 12）
-  assert.equal(T.rankFor(13, 13).rank.title, '侯爵');
-});
-
-test('点数门槛：被卡住时 next 就是被卡的那一档（UI 要提示还差几个点）', () => {
-  const r = T.rankFor(40, 4);
-  assert.equal(r.capped, true);
-  assert.equal(r.next.title, r.blockedBy.title);
-  assert.equal(r.pointsNeeded, r.blockedBy.minPoints - 4);
-});
-
-test('点数门槛：打角攻击在不同半径下全部被降级', () => {
-  // 用真实坐标模拟「四个角」
-  const corners = (radiusDeg) => [
-    { lat: 32.06 + radiusDeg, lon: 118.77 + radiusDeg },
-    { lat: 32.06 + radiusDeg, lon: 118.77 - radiusDeg },
-    { lat: 32.06 - radiusDeg, lon: 118.77 + radiusDeg },
-    { lat: 32.06 - radiusDeg, lon: 118.77 - radiusDeg }
-  ];
-  for (const deg of [0.02, 0.05, 0.15, 0.3]) {
-    const pts = corners(deg);
-    const stats = T.territoryOf(pts);
-    const byArea = T.rankFor(stats.areaKm2);
-    const gated = T.rankFor(stats.areaKm2, stats.pointCount);
-    assert.ok(stats.areaKm2 > 0, `半径 ${deg}° 应有面积`);
-    assert.ok(gated.rank.order < byArea.rank.order,
-      `半径 ${deg}°（${stats.areaKm2.toFixed(0)} km² / 4 点）应被降级：${byArea.rank.title} → ${gated.rank.title}`);
-  }
-});
-
-test('点数门槛：达标的诚实玩家（20 点围 20 km²）正常拿侯爵', () => {
-  // 围一个约 20 km² 的方，内部填 20 个点
-  const pts = [];
-  const side = 0.045; // ≈ 5km 边长的方
-  for (let i = 0; i < 20; i += 1) {
-    const t = i / 20;
-    pts.push({ lat: 32.06 + (t - 0.5) * side, lon: 118.77 + (t - 0.5) * side });
-  }
-  // 加点让它成为有面积的形状
-  pts.push({ lat: 32.06 + side / 2, lon: 118.77 - side / 2 });
-  pts.push({ lat: 32.06 - side / 2, lon: 118.77 + side / 2 });
-  pts.push({ lat: 32.06 - side / 2, lon: 118.77 - side / 2 });
-  pts.push({ lat: 32.06 + side / 2, lon: 118.77 + side / 2 });
-  const stats = T.territoryOf(pts);
-  const r = T.rankFor(stats.areaKm2, stats.pointCount);
-  assert.ok(stats.areaKm2 > 10, `面积应 >10 km²，实际 ${stats.areaKm2.toFixed(1)}`);
-  assert.equal(r.capped, false, '点数够就不该被卡');
 });

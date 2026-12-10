@@ -343,6 +343,10 @@ export interface WalkPoint {
   latitude: number;
   longitude: number;
   time: number;
+  /** 海拔（米，用于识别高地地形特征） */
+  altitude?: number;
+  /** 水平定位精度（米，>120m 视为粗定位噪点） */
+  accuracy?: number;
 }
 
 /** 一次「寻到」的结算结果 */

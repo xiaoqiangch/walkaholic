@@ -12,7 +12,7 @@
  */
 
 import { common } from '@kit.AbilityKit';
-import { getStore, initStore, registerPlaces, setNearbyPlaces } from '../core/store';
+import { getStore, getStoreInstance, initStore, registerPlaces, setNearbyPlaces } from '../core/store';
 import { PreferencesKV } from '../components/PreferencesKV';
 import { HarmonyHttpClient, readBundledMapKeys } from '../components/HttpClient';
 import { WaAccountPanel } from '../components/AccountPanel';
@@ -24,9 +24,11 @@ import { SurprisesPanel } from '../components/SurprisesPanel';
 import { CityMapView } from '../views/CityMapView';
 import { TerritoryShareCard } from '../components/TerritoryShareCard';
 import {
+  FiefInfo,
   TerritoryRankResult,
-  TerritoryStats,
-  territoryFromCards,
+  TrackTerritoryStats,
+  fiefNameFromTrack,
+  territoryFromTrack,
   territoryRank
 } from '../core/territory';
 import { AccountConfig, readDeviceID } from '../core/account';
@@ -36,7 +38,14 @@ import {
   fetchNearbySurprises,
   uploadSurprise
 } from '../core/surpriseRemote';
-import { BuriedSurprise, ExploreScope, GeoPoint as GeoPointType, PARKING_RADIUS_METERS, QuestPhase } from '../core/types';
+import {
+  BuriedSurprise,
+  ExploreScope,
+  GeoPoint as GeoPointType,
+  PARKING_RADIUS_METERS,
+  QuestPhase,
+  WalkPoint
+} from '../core/types';
 import { DataSourceStatus } from '../core/contract';
 import { WAColor, WAFont, WASize } from '../theme/Theme';
 import { WaBoxArt } from '../components/BoxArt';
@@ -118,9 +127,13 @@ struct Index {
   private surprisesSyncing: boolean = false;
   /** 上次附近检索的位置（偏差 300m 以上才重查） */
   private nearbyAnchor: GeoPoint | undefined = undefined;
-  /** 疆域分享卡：统计与爵位的 JSON 快照（打开时算一次，避免面板里反复算） */
+  /** 疆域分享卡：统计、爵位、封号特征与轨迹段的 JSON 快照 */
   @State private territoryStatsJson: string = '';
   @State private territoryRankJson: string = '';
+  @State private territoryFiefJson: string = '';
+  @State private territoryTrackSegmentsJson: string = '';
+  /** 从首页最近探索跳转图鉴时预设要打开的地点 ID */
+  @State private cardsInitialPlaceID: string = '';
   /** 从 10 米到达对话框点击「立即拍照打卡」进入揭晓页时，自动展开卡片并调起相机打卡 */
   @State private revealAutoCheckIn: boolean = false;
 
@@ -587,6 +600,14 @@ struct Index {
           break;
         }
       }
+      if (target === undefined) {
+        for (let i = 0; i < snapshot.places.length; i += 1) {
+          if (snapshot.places[i].id === placeID) {
+            target = snapshot.places[i];
+            break;
+          }
+        }
+      }
     } catch (err) {
       target = undefined;
     }
@@ -614,22 +635,23 @@ struct Index {
 
   /**
    * 打开疆域身份卡（分享卡）。
-   * 只把「统计 + 爵位」两个纯数据 JSON 交给面板，面板自己画 —— 不传 snapshot。
    */
   private openTerritoryCard(): void {
     try {
       const snapshot = getStore().snapshot();
-      const placeIDs: string[] = [];
-      for (let i = 0; i < snapshot.profile.cards.length; i += 1) {
-        placeIDs.push(snapshot.profile.cards[i].placeID);
-      }
-      const stats: TerritoryStats = territoryFromCards(placeIDs, snapshot.places);
+      const trackPoints: WalkPoint[] = getStoreInstance().track().allPoints();
+      const stats: TrackTerritoryStats = territoryFromTrack(trackPoints, snapshot.places);
       const rank: TerritoryRankResult = territoryRank(stats.areaKm2, stats.pointCount);
+      const fief: FiefInfo = fiefNameFromTrack(trackPoints, stats.enclosedPois, rank.rank, stats);
       this.territoryStatsJson = JSON.stringify(stats);
       this.territoryRankJson = JSON.stringify(rank);
+      this.territoryFiefJson = JSON.stringify(fief);
+      this.territoryTrackSegmentsJson = JSON.stringify(stats.trackSegmentsFlat);
     } catch (err) {
       this.territoryStatsJson = '';
       this.territoryRankJson = '';
+      this.territoryFiefJson = '';
+      this.territoryTrackSegmentsJson = '';
     }
     this.activeOverlay = OVERLAY_TERRITORY_CARD;
     this.refresh();
@@ -731,7 +753,8 @@ struct Index {
             this.planRouteInBackground();
             this.refresh();
           },
-          onOpenCards: () => {
+          onOpenCards: (placeID?: string) => {
+            this.cardsInitialPlaceID = placeID !== undefined ? placeID : '';
             this.tab = TAB_CARDS;
             this.tabsController.changeIndex(TAB_CARDS);
             this.refresh();
@@ -753,7 +776,11 @@ struct Index {
           revision: this.revision,
           winWidth: this.winWidth,
           winHeight: this.winHeight,
+          initialPlaceID: this.cardsInitialPlaceID,
           kv: this.kv,
+          onClearInitialPlace: () => {
+            this.cardsInitialPlaceID = '';
+          },
           onChanged: () => {
             this.refresh();
           },
@@ -1033,6 +1060,8 @@ struct Index {
             TerritoryShareCard({
               statsJson: this.territoryStatsJson,
               rankJson: this.territoryRankJson,
+              fiefJson: this.territoryFiefJson,
+              trackSegmentsJson: this.territoryTrackSegmentsJson,
               nowMs: Date.now(),
               onClose: () => {
                 this.activeOverlay = OVERLAY_NONE;

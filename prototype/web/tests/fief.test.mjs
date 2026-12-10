@@ -3,139 +3,73 @@ import assert from 'node:assert/strict';
 import F from '../fief.js';
 
 const RANK = {
-  hou: { key: 'hou', title: '侯爵' },
-  bo: { key: 'bo', title: '伯爵' },
-  zi: { key: 'zi', title: '子爵' },
-  nan: { key: 'nan', title: '男爵' },
-  gong: { key: 'gong', title: '公爵' },
-  wang: { key: 'wang', title: '王' },
-  shi: { key: 'shi', title: '士' }
+  commoner: { key: 'commoner', order: 0, title: '白身', seal: '民' },
+  shi:      { key: 'shi',      order: 1, title: '士',   seal: '士' },
+  nan:      { key: 'nan',      order: 2, title: '男爵', seal: '男' },
+  zi:       { key: 'zi',       order: 3, title: '子爵', seal: '子' },
+  bo:       { key: 'bo',       order: 4, title: '伯爵', seal: '伯' },
+  hou:      { key: 'hou',      order: 5, title: '侯爵', seal: '侯' },
+  gong:     { key: 'gong',     order: 6, title: '公爵', seal: '公' },
+  wang:     { key: 'wang',     order: 7, title: '王',   seal: '王' }
 };
-const STATS = { spanM: 2000, pointCount: 5 };
 
-function fief(names, rankKey) {
-  const points = (Array.isArray(names) ? names : [names]).map(n =>
-    typeof n === 'string' ? { lat: 32.06, lon: 118.77, name: n } : n
-  );
-  return F.fiefNameOf(points, RANK[rankKey], STATS);
-}
+test('典型示例：海拔爬升领地 → 高地-伯爵，玄武湖大疆域 → 玄武湖-公爵', () => {
+  const highlandStats = { hasTerritory: true, spanM: 2800, elevationGainM: 42, elevationSpanM: 48, shapeRatio: 1.4 };
+  const h = F.fiefNameOf([], RANK.bo, highlandStats);
+  assert.equal(h.title, '高地-伯爵');
+  assert.equal(h.featureKey, 'highland');
+  assert.equal(h.crest, 'ridge');
 
-test('用户给的例子：幕府山 → 幕府侯，紫峰大厦 → 紫峰伯', () => {
-  assert.equal(fief('南京幕府山', 'hou').title, '幕府侯');
-  assert.equal(fief('紫峰大厦', 'bo').title, '紫峰伯');
+  const lakeStats = { hasTerritory: true, spanM: 7500, elevationGainM: 4, shapeRatio: 1.3 };
+  const g = F.fiefNameOf([{ lat: 32.07, lon: 118.79, name: '玄武湖' }], RANK.gong, lakeStats);
+  assert.equal(g.title, '玄武湖-公爵');
+  assert.equal(g.featureKey, 'waterfront');
+  assert.equal(g.crest, 'wave');
 });
 
-test('通用后缀剥离正确（湖/河/寺/陵/公园/书店）', () => {
-  assert.equal(fief('玄武湖', 'hou').title, '玄武侯');
-  assert.equal(fief('秦淮河', 'hou').title, '秦淮侯');
-  assert.equal(fief('鸡鸣寺', 'bo').title, '鸡鸣伯');
-  assert.equal(fief('中山陵', 'gong').title, '中山公');
-  assert.equal(fief('鼓楼公园', 'bo').title, '鼓楼伯');
-  assert.equal(fief('先锋书店', 'zi').title, '先锋子');
+test('多类型地貌与几何命名：{特征}-{爵位}', () => {
+  const flatStats = { hasTerritory: true, spanM: 1200, elevationGainM: 3, shapeRatio: 1.2 };
+  assert.equal(F.fiefNameOf([{ lat: 32.06, lon: 118.77, name: '某街公园' }], RANK.nan, flatStats).featureKey, 'grove');
+  assert.equal(F.fiefNameOf([{ lat: 32.06, lon: 118.77, name: '鸡鸣寺' }], RANK.hou, flatStats).title, '鸡鸣寺-侯爵');
+  assert.equal(F.fiefNameOf([{ lat: 32.06, lon: 118.77, name: '秦淮河' }], RANK.zi, flatStats).title, '秦淮河-子爵');
+
+  const streetStats = { hasTerritory: true, spanM: 900, elevationGainM: 2, shapeRatio: 3.4 };
+  const c = F.fiefNameOf([], RANK.bo, streetStats);
+  assert.equal(c.title, '长街-伯爵');
+  assert.equal(c.crest, 'grid');
 });
 
-test('行政区前缀只在还剩 ≥2 字时才剥离', () => {
-  // 「玄武湖」剥掉「湖」剩「玄武」，不能因为「玄武」是区名就剥空
-  assert.equal(F.properNameOf('玄武湖'), '玄武');
-  assert.equal(F.properNameOf('秦淮河'), '秦淮');
-  // 「南京幕府山」可以剥掉「南京」
+test('无围成疆域或白身 → 仅显示白身，不强制立封', () => {
+  const none = F.fiefNameOf([{ lat: 32.06, lon: 118.77, name: '玄武湖' }], RANK.bo, { hasTerritory: false });
+  assert.equal(none.title, '白身');
+  assert.equal(none.fief, '');
+  const commoner = F.fiefNameOf([{ lat: 32.06, lon: 118.77, name: '玄武湖' }], RANK.commoner, { hasTerritory: true });
+  assert.equal(commoner.title, '白身');
+});
+
+test('泛词与编号地名不进入采邑名（退回真实地貌特征名）', () => {
+  const flatStats = { hasTerritory: true, spanM: 1200, elevationGainM: 3, shapeRatio: 1.2 };
+  const bldg = F.fiefNameOf([{ lat: 32.06, lon: 118.77, name: '3号楼' }], RANK.bo, flatStats);
+  assert.equal(bldg.title, '原野-伯爵');
+  assert.ok(!bldg.title.includes('3号楼'));
+});
+
+test('王级无特定地标时按城市古称或大区古称封王', () => {
+  const flatStats = { hasTerritory: true, spanM: 12000, elevationGainM: 5, shapeRatio: 1.5 };
+  const w1 = F.fiefNameOf([{ lat: 32.06, lon: 118.77, name: '南京博物院' }], RANK.wang, flatStats);
+  assert.equal(w1.title, '金陵-王');
+  const w2 = F.fiefNameOf([
+    { lat: 32.06, lon: 118.77, name: '南京新街口广场' },
+    { lat: 31.30, lon: 120.60, name: '苏州观前街' }
+  ], RANK.wang, flatStats);
+  assert.equal(w2.title, '江东-王');
+});
+
+test('保留地标名与清洗专名规则正常', () => {
+  assert.equal(F.preserveLandmarkName('南京玄武湖'), '玄武湖');
+  assert.equal(F.preserveLandmarkName('玄武湖'), '玄武湖');
   assert.equal(F.properNameOf('南京幕府山'), '幕府');
-});
-
-test('绝不编造：取不到地名时只给爵位，不硬凑', () => {
-  for (const name of ['人民公园', '3号楼', 'A座', '上海博物馆', '南京博物院']) {
-    const r = fief(name, 'bo');
-    assert.equal(r.fief, '', `${name} 不应产出采邑名`);
-    assert.equal(r.title, '伯爵', `${name} 应只显示爵位`);
-  }
-});
-
-test('城市名不用于低阶封邑（避免「上海伯」）', () => {
-  const r = fief('上海博物馆', 'bo');
-  assert.equal(r.fief, '', '城市名已被过滤，且无其他候选');
-  assert.ok(!r.title.includes('上海'), '不应出现城市名');
-});
-
-test('避免与爵位后缀叠字（夫子+子 → 不产出夫子子）', () => {
-  const r = fief('夫子庙', 'zi');
-  assert.notEqual(r.title, '夫子子', '不能出现叠字封号');
-});
-
-test('王/公级用城市古称', () => {
-  // 地点名里含「南京」→ 金陵
-  const r = fief('南京幕府山', 'wang');
-  assert.equal(r.title, '金陵王');
-  assert.equal(r.basis.includes('金陵'), true);
-});
-
-test('侯级跨城 → 以治所取大区古称（汉制「以治所为号」）', () => {
-  // 南京×2 + 苏州×1 → 治所在南京（江苏）→ 江东
-  const r = fief(['南京幕府山', '南京玄武湖', '苏州拙政园'], 'hou');
-  assert.equal(r.title, '江东侯');
-  assert.ok(r.basis.includes('治所'), '命名依据应说明治所');
-});
-
-test('识别不出城市时，退回地点专名而不是硬编大区', () => {
-  const points = [
-    { lat: 32.06, lon: 118.77, name: '王家村古井' },
-    { lat: 33.10, lon: 119.20, name: '李家渡口' }
-  ];
-  const r = F.fiefNameOf(points, RANK.hou, STATS);
-  // 不认识城市 → 无法判断是否跨城 → 用地点专名（真实来源，不编造）
-  assert.equal(r.cities.length, 0, '不应凭空识别出城市');
-  assert.ok(r.fief.length > 0 || r.title === '侯爵', `实际 ${r.title}`);
-  assert.ok(!r.title.includes('关内') || r.basis.includes('跨'), '关内侯只在确实跨城时用');
-});
-
-test('王级跨城 → 大区古称', () => {
-  const r = fief(['南京幕府山', '苏州拙政园'], 'wang');
-  assert.ok(r.fief.length > 0, '跨城王级应有采邑名');
-});
-
-test('同名出现次数多的优先（更有代表性）', () => {
-  const r = fief(['幕府山', '幕府山', '鸡鸣寺'], 'hou');
-  assert.equal(r.fief, '幕府');
-});
-
-test('空输入 / 白身不封号', () => {
-  assert.equal(F.fiefNameOf([], RANK.hou, STATS).fief, '');
-  assert.equal(F.fiefNameOf([], RANK.shi, STATS).fief, '');
-});
-
-test('专名长度 2–4 字', () => {
-  for (const name of ['幕府山', '紫峰大厦', '颐和路公馆区', '燕子矶', '老门东', '新街口']) {
-    const proper = F.properNameOf(name);
-    if (proper) {
-      assert.ok(proper.length >= 2 && proper.length <= 4, `${name} → ${proper} 长度不符`);
-    }
-  }
-});
-
-test('带括号/连字符的名字能被清洗', () => {
-  assert.equal(F.properNameOf('幕府山（幕燕风景区）'), '幕府');
   assert.equal(F.properNameOf('紫峰·绿地中心'), '紫峰');
-});
-
-test('古称映射表覆盖主要城市', () => {
-  assert.equal(F.ancientNameOf('南京'), '金陵');
   assert.equal(F.ancientNameOf('杭州'), '临安');
-  assert.equal(F.ancientNameOf('西安'), '长安');
-  assert.equal(F.ancientNameOf('成都'), '锦官');
-  assert.equal(F.ancientNameOf('不存在'), '');
-});
-
-test('大区映射', () => {
-  assert.equal(F.regionNameOf('山东省某地'), '胶东');
   assert.equal(F.regionNameOf('四川省某地'), '巴蜀');
-  assert.equal(F.regionNameOf(''), '');
-});
-
-test('爵位后缀表与爵位体系一致', () => {
-  assert.equal(F.RANK_SUFFIX.hou, '侯');
-  assert.equal(F.RANK_SUFFIX.bo, '伯');
-  assert.equal(F.RANK_SUFFIX.zi, '子');
-  assert.equal(F.RANK_SUFFIX.nan, '男');
-  assert.equal(F.RANK_SUFFIX.gong, '公');
-  assert.equal(F.RANK_SUFFIX.wang, '王');
-  assert.equal(F.RANK_SUFFIX.commoner, '');
 });

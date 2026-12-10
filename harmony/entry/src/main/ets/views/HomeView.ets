@@ -66,7 +66,7 @@ export struct HomeView {
   };
   onOpenJourney: () => void = () => {
   };
-  onOpenCards: () => void = () => {
+  onOpenCards: (placeID?: string) => void = () => {
   };
 
   @State private snapshot: AppSnapshot = emptySnapshot();
@@ -189,7 +189,7 @@ export struct HomeView {
   /** 盲盒卡脚的说明：走路去 = 时长 + 半径；远程漫游 = 环带（与 iOS scopeCaption 一致） */
   private scopeCaption(): string {
     if (this.snapshot.selectedScope === ExploreScope.Roam) {
-      return '10–45 公里 · 先开车再走';
+      return '10–20 公里 · 先开车再走';
     }
     return '预计 ' + this.selectedDurationMinutes() + ' 分钟 · ' +
       kilometers(this.durationRadiusMeters()) + ' 内';
@@ -231,7 +231,7 @@ export struct HomeView {
 
   private scopeRangeText(): string {
     if (this.snapshot.selectedScope === ExploreScope.Roam) {
-      return '10–45';
+      return '10–20';
     }
     return String(Math.round(this.durationRadiusMeters() / 100) / 10);
   }
@@ -473,11 +473,16 @@ export struct HomeView {
     const sorted: PlaceCard[] = cards.slice().sort((a: PlaceCard, b: PlaceCard) => b.collectedAt - a.collectedAt);
     const out: Place[] = [];
     for (let i = 0; i < sorted.length && out.length < 8; i += 1) {
-      const place: Place | undefined = placeByID(sorted[i].placeID);
+      const place: Place | undefined = placeOf(this.snapshot, sorted[i].placeID);
       if (place === undefined) continue;
       out.push(place);
     }
     return out;
+  }
+
+  private latestPlaceID(): string {
+    const recent: Place[] = this.recentPlaces();
+    return recent.length > 0 ? recent[0].id : '';
   }
 
   /** 除「最近一张」之外的其余地点（横排缩略图用，避免与上面重复） */
@@ -567,7 +572,7 @@ export struct HomeView {
         }
         .width('100%')
         .onClick(() => {
-          this.onOpenCards();
+          this.onOpenCards(this.latestPlaceID());
         })
 
         // 其余地点：横排缩略图（去掉最新那张，避免和上面重复）
@@ -608,7 +613,7 @@ export struct HomeView {
                 }
                 .width(60)
                 .onClick(() => {
-                  this.onOpenCards();
+                  this.onOpenCards(place.id);
                 })
               }, (place: Place) => place.id)
             }

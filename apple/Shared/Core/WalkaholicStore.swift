@@ -50,8 +50,11 @@ public final class WalkaholicStore {
     }
 
     private static let scopeKey = "wa.scope.v1"
+    private static let togetherCodeKey = "wa.togetherCode.v1"
+    private static let joinedTogetherCodeKey = "wa.joinedTogetherCode.v1"
     public var feed: [FeedPost]
     public var togetherCode: String
+    public var joinedTogetherCode: String?
 
     /// 最近一次推进产生的事件（UI 用来播动画）
     public private(set) var lastEvents: [QuestEvent] = []
@@ -230,15 +233,23 @@ public final class WalkaholicStore {
     public init(
         profile: Profile = Profile(),
         feed: [FeedPost]? = nil,
-        togetherCode: String = SocialFeed.makeTogetherCode(),
+        togetherCode: String? = nil,
         persistence: ProfilePersisting = UserDefaultsProfileStore(),
         surprisePersistence: SurprisePersisting = UserDefaultsSurpriseStore(),
         surprises: [BuriedSurprise] = []
     ) {
+        let isPersistent = !(persistence is InMemoryProfileStore)
         self.profile = profile
         // 圈子只显示本机真实发布过的动态；没有后端就没有别人的动态，不编造。
         self.feed = feed ?? profile.posts.filter(\.isMine)
-        self.togetherCode = togetherCode
+        let savedCode = isPersistent ? UserDefaults.standard.string(forKey: Self.togetherCodeKey) : nil
+        let resolvedCode = togetherCode ?? savedCode ?? SocialFeed.makeTogetherCode()
+        self.togetherCode = resolvedCode
+        if isPersistent && savedCode == nil {
+            UserDefaults.standard.set(resolvedCode, forKey: Self.togetherCodeKey)
+        }
+        let savedJoined = isPersistent ? UserDefaults.standard.string(forKey: Self.joinedTogetherCodeKey) : nil
+        self.joinedTogetherCode = (savedJoined?.isEmpty == false) ? savedJoined : nil
         self.persistence = persistence
         self.surprisePersistence = surprisePersistence
         // 优先用已持久化的惊喜（杀 App 后仍在），否则用传入的种子数据
@@ -254,7 +265,7 @@ public final class WalkaholicStore {
         self.selectedScope = ExploreScope(
             rawValue: UserDefaults.standard.string(forKey: Self.scopeKey) ?? ""
         ) ?? .walk
-        if !(persistence is InMemoryProfileStore) {
+        if isPersistent {
             self.reactedKeys = Set(UserDefaults.standard.stringArray(forKey: Self.reactedKey) ?? [])
         }
         if stored.isEmpty && !surprises.isEmpty {
@@ -755,6 +766,39 @@ public final class WalkaholicStore {
         profile.cards.first { $0.placeID == placeID }
     }
 
+    /// 重新生成我的同频码并持久化（尽量避免与旧码相同）
+    @discardableResult
+    public func regenerateTogetherCode(seed: UInt64 = UInt64(Date().timeIntervalSince1970 * 1000)) -> String {
+        var next = SocialFeed.makeTogetherCode(seed: seed)
+        if next == togetherCode {
+            next = SocialFeed.makeTogetherCode(seed: seed &+ 0x9E37)
+        }
+        togetherCode = next
+        if !(persistence is InMemoryProfileStore) {
+            UserDefaults.standard.set(next, forKey: Self.togetherCodeKey)
+        }
+        return next
+    }
+
+    /// 接入或退出好友的同频码；传入空字符串则清空；非法或与自己重复时返回 nil
+    @discardableResult
+    public func joinTogetherCode(_ raw: String) -> String? {
+        let filtered = raw.uppercased().filter { ("A"..."Z").contains($0) || ("0"..."9").contains($0) }
+        if filtered.isEmpty {
+            joinedTogetherCode = nil
+            if !(persistence is InMemoryProfileStore) {
+                UserDefaults.standard.removeObject(forKey: Self.joinedTogetherCodeKey)
+            }
+            return nil
+        }
+        guard filtered.count >= 4, filtered != togetherCode else { return nil }
+        joinedTogetherCode = filtered
+        if !(persistence is InMemoryProfileStore) {
+            UserDefaults.standard.set(filtered, forKey: Self.joinedTogetherCodeKey)
+        }
+        return filtered
+    }
+
     public func reset(now: Date = Date()) {
         profile = Profile()
         session = nil
@@ -766,8 +810,10 @@ public final class WalkaholicStore {
         receipts = []
         lastFind = nil
         reactedKeys = []
+        joinedTogetherCode = nil
         if !(persistence is InMemoryProfileStore) {
             UserDefaults.standard.removeObject(forKey: Self.reactedKey)
+            UserDefaults.standard.removeObject(forKey: Self.joinedTogetherCodeKey)
         }
         persistence.clear()
         surprisePersistence.saveSurprises([])

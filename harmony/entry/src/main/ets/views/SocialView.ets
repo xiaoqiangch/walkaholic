@@ -41,6 +41,7 @@ export struct SocialView {
 
   @State private snapshot: AppSnapshot = emptySnapshot();
   @State private boardOpen: boolean = false;
+  @State private joinCodeInput: string = '';
 
   aboutToAppear(): void {
     this.load();
@@ -170,19 +171,38 @@ export struct SocialView {
         Blank()
 
         if (this.snapshot.togetherCode.length > 0) {
-          Button() {
-            Text('复制')
-              .fontSize(WAFont.captionSm)
-              .fontColor(WAColor.amberDeep)
+          Row({ space: 6 }) {
+            Button() {
+              Text('换一个')
+                .fontSize(WAFont.captionSm)
+                .fontColor(WAColor.ink2)
+            }
+            .type(ButtonType.Capsule)
+            .height(30)
+            .padding({ left: 11, right: 11 })
+            .backgroundColor(WAColor.paper2)
+            .border({ width: 1, color: WAColor.line, radius: WASize.chipRadius })
+            .onClick(() => {
+              getStore().regenerateTogetherCode();
+              this.load();
+              this.onChanged();
+              waToast('已换新同频码');
+            })
+
+            Button() {
+              Text('复制')
+                .fontSize(WAFont.captionSm)
+                .fontColor(WAColor.amberDeep)
+            }
+            .type(ButtonType.Capsule)
+            .height(30)
+            .padding({ left: 14, right: 14 })
+            .backgroundColor(WAColor.amberSoft)
+            .border({ width: 1, color: WAColor.amberBorder, radius: WASize.chipRadius })
+            .onClick(() => {
+              this.copyCode();
+            })
           }
-          .type(ButtonType.Capsule)
-          .height(30)
-          .padding({ left: 14, right: 14 })
-          .backgroundColor(WAColor.amberSoft)
-          .border({ width: 1, color: WAColor.amberBorder, radius: WASize.chipRadius })
-          .onClick(() => {
-            this.copyCode();
-          })
         } else {
           Button() {
             Text('开一个盲盒')
@@ -204,17 +224,78 @@ export struct SocialView {
 
       Text('好友输入同频码，各自开盒，结束后交换线索')
         .fontSize(WAFont.captionSm)
-        .fontColor('#A614161A')
+        .fontColor(WAColor.ink3)
         .width('100%')
         .margin({ top: 10 })
+
+      Row({ space: 8 }) {
+        TextInput({ placeholder: '输入好友同频码', text: this.joinCodeInput })
+          .height(34)
+          .layoutWeight(1)
+          .fontSize(WAFont.captionSm)
+          .fontColor(WAColor.ink)
+          .placeholderColor(WAColor.ink3)
+          .backgroundColor(WAColor.paper2)
+          .borderRadius(WASize.cardRadiusXs)
+          .padding({ left: 10, right: 10 })
+          .onChange((val: string) => {
+            this.joinCodeInput = val.toUpperCase();
+          })
+
+        Button() {
+          Text('同频')
+            .fontSize(WAFont.captionSm)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(WAColor.iconOnBrand)
+        }
+        .type(ButtonType.Capsule)
+        .height(34)
+        .padding({ left: 14, right: 14 })
+        .backgroundColor(WAColor.teal)
+        .onClick(() => {
+          const ok: boolean = getStore().joinTogetherCode(this.joinCodeInput);
+          if (ok && this.joinCodeInput.trim().length > 0) {
+            this.joinCodeInput = '';
+            this.load();
+            this.onChanged();
+            waToast('已加入同频漫步');
+          } else if (!ok) {
+            waToast('请输入 4–12 位字母或数字');
+          }
+        })
+      }
+      .width('100%')
+      .margin({ top: 10 })
+
+      if (this.snapshot.joinedTogetherCode !== undefined && this.snapshot.joinedTogetherCode.length > 0) {
+        Row({ space: 8 }) {
+          Text('已与 ' + this.snapshot.joinedTogetherCode + ' 同频')
+            .fontSize(WAFont.microSm)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(WAColor.teal)
+          Blank()
+          Text('断开')
+            .fontSize(WAFont.microSm)
+            .fontColor(WAColor.ink3)
+            .onClick(() => {
+              getStore().joinTogetherCode('');
+              this.load();
+              this.onChanged();
+            })
+        }
+        .width('100%')
+        .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+        .margin({ top: 8 })
+        .backgroundColor(WAColor.tealSoft)
+        .borderRadius(WASize.cardRadiusXs)
+      }
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
     .padding(18)
     .backgroundColor(WAColor.paper)
     .borderRadius(WASize.cardRadius)
-    .border({ width: 1, color: '#523B4CE0', radius: WASize.cardRadius })
-    .shadow({ radius: 18, color: WAColor.shadow, offsetX: 0, offsetY: 12 })
+    .border({ width: 1, color: WAColor.line, radius: WASize.cardRadius })
   }
 
   @Builder

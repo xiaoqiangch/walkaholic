@@ -7,8 +7,8 @@
 
   var D = window.WA_DATA;
   var STORE_KEY = 'walkaholic:v1';
-  var APP_VERSION = 'v59';
-  var APP_BUILT_AT = '2026-11-09 14:10';
+  var APP_VERSION = 'v60';
+  var APP_BUILT_AT = '2026-12-09 19:40';
 
   var ROUTES = ['/home', '/setup', '/journey', '/reveal', '/cards', '/social', '/profile', '/debug',
     '/achievements', '/watch', '/bury', '/seek', '/seek-detail', '/surprises', '/account', '/datasource', '/mymap'];
@@ -19,9 +19,10 @@
   var dom = {};
   var state = null;
   var ui = {
-    route: '/home',
+    navRoute: '/home',
     filter: 'all',
     duration: 30,
+    scope: 'walk',
     mood: 'drift',
     area: 'near',
     paused: false,
@@ -31,17 +32,14 @@
     arriving: false,
     shaking: false,
     boardOpen: false,
-    /* 方向探索（罗盘）：0=北 90=东 180=南 270=西；null=全向 */
     exploreDirection: null,
     headingBound: false,
     headingAt: 0,
     deviceHeading: null,
     moveHeading: null,
     moveHeadingAt: 0,
-    /* 埋惊喜 / 寻惊喜 */
     myLocation: null,
     buryLocation: null,
-    /* 拉「附近惊喜」失败的原因（用来区分「没拉到」和「附近真的没有」） */
     nearbyError: '',
     seekShot: null,
     demoArrived: false,
@@ -55,14 +53,12 @@
     geoPoll: null,
     geoSaveAt: 0,
     autoShake: false,
-    route: null,
     routePlaceID: null,
     routeWalkedMeters: 0,
     routeManeuversStart: null,
     routeOffRoute: 0,
     locationBlocked: false,
     locationReason: '',
-    /* 账号：密码登录收进「其他方式」，点了才展开（主入口只留 Apple / 微信） */
     accountMore: false
   };
   var timers = { journey: null, reveal: [] };
@@ -304,9 +300,16 @@
   /* ============================================================
      状态种子 / 持久化
      ============================================================ */
+  function makeTogetherCode() {
+    var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    var out = '';
+    for (var i = 0; i < 6; i += 1) {
+      out += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return out;
+  }
+
   function freshState() {
-    // 说明：demoSeeded 标记本机数据是否来自「演示种子」，
-    // 用于在界面上诚实提示，并提供一键切回真实定位的出口。
     return {
       profile: {
         displayName: '阿澈',
@@ -317,7 +320,10 @@
         cards: [],
         achievements: {},
         walkArrivalTimes: [],
+        walkTrack: [],
         togetherCount: 0,
+        togetherCode: makeTogetherCode(),
+        joinedTogetherCode: '',
         lastWalkAt: null
       },
       session: null,
@@ -436,7 +442,8 @@
     state.profile.achievements = state.profile.achievements || {};
     state.profile.cards = state.profile.cards || [];
     state.profile.walkArrivalTimes = state.profile.walkArrivalTimes || [];
-    state.profile.achievements = state.profile.achievements || {};
+    state.profile.walkTrack = Array.isArray(state.profile.walkTrack) ? state.profile.walkTrack : [];
+    if (!state.profile.togetherCode) state.profile.togetherCode = makeTogetherCode();
     syncAchievements();
   }
 
@@ -635,6 +642,33 @@
     }
   }
 
+  function recordWalkTrackPoint(pos, session) {
+    if (!pos || !pos.coords || !session || session.demo || !isRealSource(session.source)) return;
+    var acc = pos.coords.accuracy;
+    if (typeof acc === 'number' && isFinite(acc) && acc > 80) return;
+    var lat = pos.coords.latitude;
+    var lon = pos.coords.longitude;
+    if (typeof lat !== 'number' || typeof lon !== 'number' || !isFinite(lat) || !isFinite(lon)) return;
+    var alt = (typeof pos.coords.altitude === 'number' && isFinite(pos.coords.altitude))
+      ? Math.round(pos.coords.altitude * 10) / 10
+      : undefined;
+    var now = Date.now();
+    var track = state.profile.walkTrack = state.profile.walkTrack || [];
+    var last = track.length ? track[track.length - 1] : null;
+    if (last) {
+      var d = (window.BW_TERRITORY && window.BW_TERRITORY.haversineMeters)
+        ? window.BW_TERRITORY.haversineMeters(last, { lat: lat, lon: lon })
+        : 0;
+      var dtSec = Math.max(0.5, (now - (last.t || now)) / 1000);
+      if (d > 120 && (d / dtSec) > 12) return;
+      if (d < 15 && (now - (last.t || 0)) < 8000) return;
+    }
+    var pt = { lat: lat, lon: lon, t: now };
+    if (alt !== undefined) pt.alt = alt;
+    track.push(pt);
+    if (track.length > 2000) track.splice(0, track.length - 2000);
+  }
+
   /** 把一次定位读数应用到会话（watch 回调 / 初始读数共用） */
   function applyFixToSession(pos) {
     window.__bwStat = window.__bwStat || { starts: 0, fixes: 0, early: '', src: '', hasTarget: false };
@@ -645,7 +679,7 @@
     ui.myLocation = here;
     ui.lastFix = { lat: here.lat, lon: here.lon, accuracy: pos.coords.accuracy };
     ui.geoErrorCount = 0;
-    // 用连续两个定位点推算行进方向（没有罗盘时地图靠它跟着你转）
+    recordWalkTrackPoint(pos, session);
     if (ui.prevFix && ui.prevFix.lat !== undefined) {
       var moved = window.WA_GEO && window.WA_GEO.distanceOf
         ? window.WA_GEO.distanceOf(ui.prevFix, here) : null;
@@ -665,18 +699,13 @@
     if (!state.route) ensureRoute(session);
     updateRouteProgress(session, here);
 
-    // 统一口径：有路线时「剩余里程」= 沿路线剩余；没有路线才用直线距离。
-    // 到达判定永远用直线距离（路线可能绕远，不能因为绕路而错过到达）。
     var displayRemaining = d;
     if (state.route && typeof state.routeWalkedMeters === 'number') {
       displayRemaining = Math.max(0, state.route.distanceMeters - state.routeWalkedMeters);
-      // 路线剩余不应大于直线距离太多（数据异常时保护）
       if (displayRemaining > d + 300) displayRemaining = d;
     }
 
-    var prev = session.remainingMeters;
     var events = applyRealDistance(displayRemaining, pos.coords.accuracy, d);
-    // 不再整页重渲染：只原地刷新导航文本（节流在 patchNav 里）
     patchNav(session);
     for (var i = 0; i < events.length; i += 1) {
       if (events[i].type === 'hint') {
@@ -1452,8 +1481,8 @@
   /* ============================================================
      页面片段
      ============================================================ */
-  function statusBarMarkup(light) {
-    return '<div class="statusbar__icons" aria-hidden="true">' + STATUS_ICONS + '</div>';
+  function statusBarMarkup() {
+    return '';
   }
 
   function ratingBadge(rarity) {
@@ -1562,14 +1591,13 @@
     var profile = state.profile;
     var pass = latestCard();
     var passPlace = pass ? placeOf(pass.placeID) : null;
-    var friends = D.FRIENDS.map(function (friend) {
-      return '<span class="avatar" title="' + esc(friend.name) + '">' + friend.emoji +
-        (friend.online ? '<span class="avatar__dot" aria-hidden="true"></span>' : '') +
-        '<span class="avatar__name">' + esc(friend.name) + '</span></span>';
-    }).join('');
+    var moment = D.currentMoment ? D.currentMoment() : { title: '此刻散步', sub: '不用选，让城市替你选。' };
+    var tInfo = territoryInfo();
+    var durConf = D.DURATIONS.filter(function (d) { return d.id === ui.duration; })[0] || D.DURATIONS[1];
+    var scopeKm = (durConf.radiusMeters / 1000 * (ui.scope === 'roam' ? 1.4 : 1)).toFixed(1);
 
     var lastPart = passPlace
-      ? '<button class="lastcard" data-action="go-cards" aria-label="去回忆册看上一次的惊喜">' +
+      ? '<button class="lastcard" data-action="open-last-card" data-id="' + esc(passPlace.id) + '" aria-label="查看上一次的惊喜详情">' +
         '<span class="lastcard__thumb" aria-hidden="true">' + passPlace.categoryEmoji + '</span>' +
         '<span class="lastcard__body">' +
         '<span class="micro">上一次的惊喜</span>' +
@@ -1578,31 +1606,32 @@
         '</span>' +
         '<span class="lastcard__arrow" aria-hidden="true">' + ICON.chevron + '</span>' +
         '</button>'
-      : '<div class="firsthint"><p class="firsthint__title">第一盒还没开。</p><p class="firsthint__sub">城市已经准备好了。</p></div>';
+      : '<div class="firsthint"><p class="firsthint__title">第一盒还没开。</p><p class="firsthint__sub">沿街走一圈，领地也会从你的脚步长出来。</p></div>';
+
+    var fiefChip = (tInfo && tInfo.stats.hasTerritory && tInfo.fief)
+      ? '<button type="button" class="chip chip--fief" data-action="open-mymap" style="--fief-color:' + tInfo.fief.visual.color + '">' +
+        esc(tInfo.fief.title) + '</button>'
+      : '<span class="chip chip--streak">连续 ' + profile.streakDays + ' 天</span>';
 
     return '<section class="home">' +
       demoNoticeHTML() +
       '<header class="home__top">' +
-      '<h1 class="home__greet">' + esc(greeting()) + '，' + esc(profile.displayName) + '</h1>' +
-      '<span class="chip chip--streak">🔥 ' + profile.streakDays + ' 天</span>' +
+      '<h1 class="home__greet">' + esc(greeting()) + ' · ' + esc(profile.displayName) + '</h1>' +
+      fiefChip +
       '</header>' +
       '<div class="home__hero">' +
-      '<h2>今天，想去哪儿？</h2>' +
-      '<p>不用选。让城市替你选。</p>' +
+      '<h2>' + esc(moment.title) + '</h2>' +
+      '<p>' + esc(moment.sub) + '</p>' +
       '</div>' +
-      '<article class="boxcard" aria-label="今晚的盲盒">' +
-      '<div class="boxcard__top"><span class="micro">今日盲盒</span>' + resumeChip() + '</div>' +
+      '<article class="boxcard" aria-label="今日盲盒">' +
+      '<div class="boxcard__top"><span class="micro">今日盲盒 · 择向出发</span>' + resumeChip() + '</div>' +
       directionDialHTML() +
-      '<p class="boxcard__meta">预计 30 分钟 · 1.6 km 内</p>' +
+      '<p class="boxcard__meta">预计 ' + durConf.id + ' 分钟 · ' + scopeKm + ' km 内</p>' +
       '</article>' +
-      '<div class="stats" aria-label="本周统计">' +
-      '<div class="stat"><b>' + weeklySurprise() + '</b><span>本周惊喜值</span></div>' +
+      '<div class="stats" aria-label="探索统计">' +
+      '<div class="stat"><b>' + weeklySurprise() + '</b><span>本周探索值</span></div>' +
       '<div class="stat"><b>' + profile.cards.length + '</b><span>收集卡片</span></div>' +
-      '<div class="stat"><b>' + profile.streakDays + '</b><span>连续天数</span></div>' +
-      '</div>' +
-      '<div class="friends">' +
-      '<div class="friends__avatars">' + friends + '</div>' +
-      '<p class="friends__copy"><b>3 个朋友</b>今晚也在散步</p>' +
+      '<div class="stat"><b>' + (tInfo && tInfo.stats.hasTerritory ? window.BW_TERRITORY.formatArea(tInfo.stats.areaKm2) : profile.totalKm.toFixed(1) + ' km') + '</b><span>' + (tInfo && tInfo.stats.hasTerritory ? '领地范围' : '累计步行') + '</span></div>' +
       '</div>' +
       lastPart +
       surpriseHubHTML() +
@@ -1970,10 +1999,16 @@
   }
 
   function sheetHTML() {
+    var moment = D.currentMoment ? D.currentMoment() : { title: '选完就出发', sub: '目的地保密。' };
     var durations = D.DURATIONS.map(function (duration) {
       return '<button type="button" data-action="select-duration" data-value="' + duration.id + '"' +
         ' aria-pressed="' + (ui.duration === duration.id) + '" aria-label="' + esc(duration.title) + '">' +
         '<b>' + esc(duration.main) + '</b><em>' + esc(duration.sub) + '</em></button>';
+    }).join('');
+
+    var scopes = (D.SCOPES || []).map(function (sc) {
+      return '<button type="button" class="chipbtn" data-action="select-scope" data-value="' + sc.id + '"' +
+        ' aria-pressed="' + (ui.scope === sc.id) + '" aria-label="探索范围：' + esc(sc.title) + '">' + esc(sc.title) + ' · ' + esc(sc.sub) + '</button>';
     }).join('');
 
     var moods = D.MOODS.map(function (mood) {
@@ -1998,15 +2033,16 @@
         : '') +
       '<h2 class="sheet__title" id="sheet-title">' +
       (ui.exploreDirection !== null && ui.exploreDirection !== undefined
-        ? '往' + esc(dialLabelOf(ui.exploreDirection)) + '边走，随机给你一个这边的惊喜'
-        : '这次的盲盒，你想要什么？') + '</h2>' +
+        ? '往' + esc(dialLabelOf(ui.exploreDirection)) + '边走，挑一个这边的惊喜'
+        : esc(moment.title) + '，去哪儿？') + '</h2>' +
       '<p class="sheet__sub">' +
       (ui.exploreDirection !== null && ui.exploreDirection !== undefined
         ? '方向定了，目的地还是保密。'
-        : '选完就出发，目的地保密。') + '</p>' +
+        : esc(moment.sub) + ' · 目的地保密。') + '</p>' +
       '<div class="field"><span class="field__label">时长</span><div class="segmented">' + durations + '</div></div>' +
+      '<div class="field"><span class="field__label">范围</span><div class="areachips areachips--scope">' + scopes + '</div></div>' +
       '<div class="field"><span class="field__label">心情</span><div class="moods">' + moods + '</div></div>' +
-      '<div class="field"><span class="field__label">区域</span><div class="areachips">' + areas + '</div></div>' +
+      '<div class="field"><span class="field__label">偏好</span><div class="areachips areachips--area">' + areas + '</div></div>' +
       '<div class="sheet__actions">' +
       locationBlockedHTML() +
       searchFailedHTML() +
@@ -2090,7 +2126,7 @@
     var center = state.session
       ? '<button type="button" class="dial__center dial__center--resume" data-action="open-journey" aria-label="继续上次的旅程">' +
         '<span class="dial__center-title">继续</span>' +
-        '<span class="dial__center-sub">' + Math.round(state.session.remaining || 0) + ' m</span></button>'
+        '<span class="dial__center-sub">' + Math.round(state.session.remainingMeters || 0) + ' m</span></button>'
       : '<button type="button" class="dial__center" data-action="bury-here" aria-label="在当前位置埋一个盲盒">' +
         '<span class="dial__center-title">在此埋下</span>' +
         '<span class="dial__center-sub">埋一个盲盒</span></button>';
@@ -2181,7 +2217,10 @@
         : (isRealSession(session)
           ? '<button type="button" class="btn btn--primary btn--block" data-action="reveal-now" aria-label="直接揭晓">走累了？直接揭晓</button>'
           : '<button type="button" class="btn btn--primary btn--block" data-action="walk" aria-label="模拟步行 50 米">模拟步行 +50m<span class="demo-tag">演示</span></button>')) +
+      '<div class="journey__subactions">' +
       '<button type="button" class="btn btn--quiet" data-action="arrive" aria-label="我到了，直接揭晓">我到了</button>' +
+      '<button type="button" class="btn btn--quiet" data-action="bury-here" aria-label="顺路在这里埋一个惊喜">顺路埋一个</button>' +
+      '</div>' +
       '</div>' +
       '</div>';
   }
@@ -2810,8 +2849,7 @@
 
     return '<div class="reveal-stage" role="dialog" aria-modal="true" aria-label="盲盒揭晓">' +
       '<div class="reveal-stage__bar">' +
-      '<span aria-hidden="true">' + formatClock() + '</span>' +
-      statusBarMarkup() +
+      '<span class="reveal-stage__tag">盲盒揭晓</span>' +
       '<button type="button" class="reveal-stage__close" data-action="close-reveal" aria-label="关闭揭晓">' + ICON.close + '</button>' +
       '</div>' +
       '<div class="reveal-wrap">' +
@@ -2873,8 +2911,7 @@
     }
     return '<div class="reveal-stage" role="dialog" aria-modal="true" aria-label="正在开盒">' +
       '<div class="reveal-stage__bar">' +
-      '<span aria-hidden="true">' + formatClock() + '</span>' +
-      statusBarMarkup() +
+      '<span class="reveal-stage__tag">正在开盒</span>' +
       '<span style="width:30px" aria-hidden="true"></span>' +
       '</div>' +
       '<div class="reveal-open">' +
@@ -3292,6 +3329,8 @@
   function socialHTML() {
     var profile = state.profile;
     var feed = state.feed;
+    var myCode = profile.togetherCode || makeTogetherCode();
+    var joinedCode = profile.joinedTogetherCode || '';
 
     var feedMarkup = feed.length ? feed.map(function (post) {
       var react = function (id, icon, key, label) {
@@ -3320,14 +3359,17 @@
         '</div>' +
         '</article>';
     }).join('') : '<div class="empty">' + emptyArtSVG() +
-      '<p>还没有人分享今晚的惊喜。</p><span>去开一个盲盒，把第一个留在这里。</span>' +
+      '<p>还没有人分享散步发现。</p><span>开一个盲盒走到终点，可以只发你愿意留下的那一张。</span>' +
       '<a class="btn btn--primary" href="#/setup" style="height:44px;margin-top:10px;padding:0 26px;font-size:14px">开一个盲盒</a>' +
       '</div>';
 
-    var entries = D.LEADERBOARD.map(function (entry) {
-      return { id: entry.id, name: entry.name, emoji: entry.emoji, score: entry.score, isMe: false };
-    }).concat([{
-      id: 'me', name: profile.displayName, emoji: '🫥', score: weeklySurprise(), isMe: true
+    var baseBoard = state.demoSeeded
+      ? D.LEADERBOARD.map(function (entry) {
+          return { id: entry.id, name: entry.name, emoji: entry.emoji, score: entry.score, isMe: false };
+        })
+      : [];
+    var entries = baseBoard.concat([{
+      id: 'me', name: profile.displayName, emoji: '🧭', score: weeklySurprise(), isMe: true
     }]).sort(function (a, b) { return b.score - a.score; });
 
     entries.forEach(function (entry, index) { entry.rank = index + 1; });
@@ -3367,36 +3409,47 @@
       '</header>' +
       '<section class="codecard" aria-label="同频码">' +
       '<h2 class="codecard__title">今晚一起走？</h2>' +
-      '<p class="codecard__sub">把这串码给朋友，各自开盒。</p>' +
+      '<p class="codecard__sub">把同频码发给朋友，或输入对方的码各自开盒。</p>' +
       '<div class="codecard__row">' +
-      '<span class="codecard__code">' + D.TOGETHER_CODE + '</span>' +
-      '<button type="button" class="codecard__copy" data-action="copy-code" aria-label="复制同频码 ' + D.TOGETHER_CODE + '">复制</button>' +
+      '<span class="codecard__code">' + esc(myCode) + '</span>' +
+      '<div class="codecard__btns">' +
+      '<button type="button" class="codecard__copy" data-action="regen-code" aria-label="换一个同频码">换一个</button>' +
+      '<button type="button" class="codecard__copy" data-action="copy-code" aria-label="复制同频码 ' + esc(myCode) + '">复制</button>' +
       '</div>' +
-      '<p class="codecard__hint">好友输入同频码，各自开盒，结束后交换线索</p>' +
+      '</div>' +
+      '<div class="codecard__join">' +
+      '<input id="join-code-input" class="codecard__input" type="text" maxlength="8" placeholder="输入好友同频码（如 W8K4）" value="' + esc(joinedCode) + '" aria-label="输入好友同频码">' +
+      '<button type="button" class="codecard__joinbtn" data-action="join-code">加入</button>' +
+      '</div>' +
+      (joinedCode
+        ? '<p class="codecard__hint">已连接同频码 <b>' + esc(joinedCode) + '</b> · 各自开盒后可对照终点线索</p>'
+        : '<p class="codecard__hint">好友输入同频码，各自开盒，结束后交换线索</p>') +
       '</section>' +
-      '<div class="section-head"><h2>本周榜</h2><span style="font-size:10px;color:var(--ink-3);letter-spacing:.02em">惊喜指数</span></div>' +
-      '<div class="board">' + boardRows + more + '</div>' +
-      '<div class="section-head"><h2>今晚的惊喜</h2></div>' +
+      '<div class="section-head"><h2>本周步频</h2><span style="font-size:10px;color:var(--ink-3);letter-spacing:.02em">' + (state.demoSeeded ? '演示榜 · 惊喜指数' : '本机真实探索') + '</span></div>' +
+      '<div class="board">' + boardRows + more +
+      (!state.demoSeeded ? '<p class="board__note">未开启联网好友榜时仅记录你的真实探索分</p>' : '') +
+      '</div>' +
+      '<div class="section-head"><h2>散步留声</h2></div>' +
       '<div class="feed">' + feedMarkup + '</div>' +
       '</div>';
   }
 
 
   /* ============================================================
-     疆域与爵位
-     - 只统计「真实地点」且有坐标的已开盒卡片（演示/内置地点无坐标，不计入）
-     - 疆域 = 这些点的凸包面积
+     领地与爵位（严格由真实步行轨迹包围面积判定）
      ============================================================ */
   function territoryPoints() {
     var out = [];
     (state.profile.cards || []).forEach(function (card) {
       var place = placeOf(card.placeID);
       if (!place || !place.coordinate) return;
-      if (!isRealSource(place.source)) return;   // 内置演示地点不算
+      if (!isRealSource(place.source)) return;
       out.push({
         lat: place.coordinate.lat,
         lon: (place.coordinate.lon !== undefined ? place.coordinate.lon : place.coordinate.lng),
-        name: place.name
+        name: place.name,
+        category: place.category || '',
+        address: place.address || ''
       });
     });
     return out;
@@ -3406,78 +3459,92 @@
     var T = window.BW_TERRITORY;
     if (!T) return null;
     var points = territoryPoints();
-    var stats = T.territoryOf(points);
+    var tracks = Array.isArray(state.profile.walkTrack) ? state.profile.walkTrack : [];
+    var stats = typeof T.territoryFromTracks === 'function'
+      ? T.territoryFromTracks(tracks, points)
+      : T.territoryOf(points);
     var rankInfo = T.rankFor(stats.areaKm2, stats.pointCount);
     var fief = null;
     if (window.BW_FIEF) {
-      fief = window.BW_FIEF.fiefNameOf(points, rankInfo.rank, stats);
+      var poiSource = (stats.enclosedPois && stats.enclosedPois.length) ? stats.enclosedPois : points;
+      fief = window.BW_FIEF.fiefNameOf(poiSource, rankInfo.rank, stats);
     }
-    return { stats: stats, rank: rankInfo, points: points, fief: fief };
+    return { stats: stats, rank: rankInfo, points: points, tracks: tracks, fief: fief };
   }
 
-  /** 封号主标题：有采邑名时显示「幕府侯」，否则只显示爵位 */
   function fiefTitleText(info) {
     if (!info || !info.fief) return info && info.rank ? info.rank.rank.title : '白身';
     return info.fief.title;
   }
 
-  /** 副标题：有封号时显示爵位+释义，否则显示爵位释义 */
   function fiefDescText(info) {
     if (!info) return '';
     var fief = info.fief;
     var rank = info.rank.rank;
     if (fief && fief.fief) {
-      return rank.title + ' · ' + rank.desc;
+      return fief.featureLabel + ' · ' + fief.motif + ' · ' + rank.desc;
     }
     return rank.desc;
   }
 
-  /** 疆域卡（我的页顶部，等级卡下方） */
+  function territoryEmblemMarkup(info, size) {
+    var T = window.BW_TERRITORY;
+    if (!info || !T || typeof T.emblemSVG !== 'function') {
+      var color = info && info.rank ? info.rank.rank.color : '#3B4CE0';
+      var seal = info && info.rank ? info.rank.rank.seal : '民';
+      return '<span class="territory__seal" style="--rank-color:' + color + '">' + esc(seal) + '</span>';
+    }
+    var visual = info.fief && info.fief.visual ? info.fief.visual : 'plain';
+    return '<span class="territory__emblem" aria-hidden="true">' + T.emblemSVG(visual, info.rank.rank, size || 52) + '</span>';
+  }
+
   function territoryCardHTML() {
     var info = territoryInfo();
     if (!info) return '';
     var T = window.BW_TERRITORY;
     var stats = info.stats;
     var rankInfo = info.rank;
-    var enough = stats.pointCount >= 3;
-
-    var sealGlyph = '<span class="territory__seal" style="--rank-color:' + rankInfo.rank.color + '">' +
-      esc(rankInfo.rank.seal) + '</span>';
+    var accent = (info.fief && info.fief.visual && info.fief.visual.color) || rankInfo.rank.color;
+    var enough = !!stats.hasTerritory;
 
     var body;
     if (!enough) {
-      var need = 3 - stats.pointCount;
-      body = '<p class="territory__hint">再开 ' + need + ' 个盲盒就能围出你的第一块疆域</p>' +
-        '<p class="territory__sub">至少 3 个真实地点才能围成一片地</p>';
+      var needPts = Math.max(0, 3 - (stats.trackPointCount || 0));
+      body = '<p class="territory__hint">' +
+        (needPts > 0
+          ? '开启真实步行追踪并走过至少 ' + needPts + ' 个采样点，轨迹合围即立领地'
+          : '继续绕行一小圈扩大合围（当前轨迹尚未围出 50 m² 区域）') +
+        '</p>' +
+        '<p class="territory__sub">领地完全由行走轨迹围合构成，不靠单点打卡' +
+        (stats.walkedKm > 0 ? ' · 已采 ' + stats.walkedKm.toFixed(2) + ' km' : '') + '</p>';
     } else {
       body = '<div class="territory__stats">' +
-        '<div><b>' + esc(T.formatArea(stats.areaKm2)) + '</b><span>疆域面积</span></div>' +
-        '<div><b>' + stats.pointCount + '</b><span>占领地点</span></div>' +
-        '<div><b>' + Math.round(stats.spanM) + '<i>m</i></b><span>最长跨度</span></div>' +
+        '<div><b>' + esc(T.formatArea(stats.areaKm2)) + '</b><span>合围面积</span></div>' +
+        '<div><b>' + (stats.walkedKm || 0).toFixed(2) + '<i>km</i></b><span>轨迹里程</span></div>' +
+        '<div><b>' + (stats.exploredCells || stats.pointCount) + '</b><span>探索格</span></div>' +
         '</div>' +
         '<div class="territory__bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
           Math.round(rankInfo.progress * 100) + '">' +
-          '<div class="territory__fill" style="width:' + (rankInfo.progress * 100).toFixed(1) + '%;--rank-color:' + rankInfo.rank.color + '"></div>' +
+          '<div class="territory__fill" style="width:' + (rankInfo.progress * 100).toFixed(1) + '%;--rank-color:' + accent + '"></div>' +
         '</div>' +
         '<p class="territory__sub">' + (rankInfo.capped
-          ? '边界够大了，但只有 ' + stats.pointCount + ' 个探索点 · 再探索 ' + rankInfo.pointsNeeded +
-            ' 个点才能晋' + esc(rankInfo.blockedBy.title)
+          ? '轨迹边界够大，再多逛 ' + rankInfo.pointsNeeded + ' 个格子即可晋「' + esc(rankInfo.blockedBy.title) + '」'
           : (rankInfo.next
-            ? '再扩 ' + esc(T.formatArea(rankInfo.toNextKm2)) + ' 晋' + esc(rankInfo.next.title) +
-              (rankInfo.pointsNeeded > 0 ? '（还需 ' + rankInfo.pointsNeeded + ' 个探索点）' : '')
-            : '已是最高爵位 · 疆域无出其右')) + '</p>';
+            ? '再围出 ' + esc(T.formatArea(rankInfo.toNextKm2)) + ' 晋「' + esc(rankInfo.next.title) + '」' +
+              (info.fief && info.fief.basis ? ' · ' + esc(info.fief.basis) : '')
+            : '已是最高爵位 · ' + esc((info.fief && info.fief.basis) || '疆域无出其右'))) + '</p>';
     }
 
-    return '<section class="territory" aria-label="我的疆域与爵位">' +
+    return '<section class="territory" aria-label="我的领地与爵位">' +
       '<div class="territory__head">' +
-      sealGlyph +
+      territoryEmblemMarkup(info, 52) +
       '<div class="territory__title">' +
       '<p class="territory__rank">' + esc(fiefTitleText(info)) + '</p>' +
       '<p class="territory__desc">' + esc(fiefDescText(info)) + '</p>' +
       '</div>' +
       '<div class="territory__actions">' +
-      '<button type="button" class="territory__map" data-action="open-mymap" aria-label="查看我的城市地图">地图</button>' +
-      '<button type="button" class="territory__share" data-action="share-territory" aria-label="分享身份卡牌">分享</button>' +
+      '<button type="button" class="territory__map" data-action="open-mymap" aria-label="查看我的领地图">领图</button>' +
+      '<button type="button" class="territory__share" data-action="share-territory" aria-label="分享领地印记">印记</button>' +
       '</div>' +
       '</div>' +
       body +
@@ -3486,14 +3553,139 @@
 
 
   /* ============================================================
-     疆域身份卡牌（canvas 生成，可保存 / 分享）
+     领地身份印记（Canvas 测绘卡，可保存 / 分享）
      ============================================================ */
+  function drawCrestOnCanvas(ctx, visual, rankOrder, cx, cy, size) {
+    var v = visual || { crest: 'compass', color: '#3B4CE0', accentBg: '#EBEDF0' };
+    var stroke = v.color || '#3B4CE0';
+    var bg = v.accentBg || '#EBEDF0';
+    var half = size / 2;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.beginPath();
+    ctx.roundRect(-half, -half, size, size, 16);
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+
+    if (rankOrder >= 4) {
+      ctx.beginPath();
+      ctx.roundRect(-half - 5, -half - 5, size + 10, size + 10, 19);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = stroke + '66';
+      ctx.stroke();
+    }
+
+    var pipCount = Math.min(5, Math.max(0, rankOrder || 0));
+    if (pipCount > 0) {
+      var gap = 10;
+      var sx = -((pipCount - 1) * gap) / 2;
+      ctx.fillStyle = stroke;
+      for (var p = 0; p < pipCount; p += 1) {
+        ctx.beginPath();
+        ctx.arc(sx + p * gap, -half + 14, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.strokeStyle = stroke;
+    ctx.fillStyle = stroke;
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    var u = size / 56;
+
+    if (v.crest === 'ridge') {
+      ctx.beginPath();
+      ctx.moveTo(-18 * u, 10 * u);
+      ctx.lineTo(-8 * u, -6 * u);
+      ctx.lineTo(-1 * u, 4 * u);
+      ctx.lineTo(7 * u, -10 * u);
+      ctx.lineTo(18 * u, 10 * u);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-14 * u, 14 * u);
+      ctx.lineTo(14 * u, 14 * u);
+      ctx.stroke();
+    } else if (v.crest === 'wave') {
+      ctx.beginPath();
+      ctx.moveTo(-17 * u, -2 * u);
+      ctx.quadraticCurveTo(-8 * u, -9 * u, 0, -2 * u);
+      ctx.quadraticCurveTo(8 * u, 5 * u, 17 * u, -2 * u);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-17 * u, 7 * u);
+      ctx.quadraticCurveTo(-8 * u, 0, 0, 7 * u);
+      ctx.quadraticCurveTo(8 * u, 14 * u, 17 * u, 7 * u);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, -11 * u, 3 * u, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (v.crest === 'leaf') {
+      ctx.beginPath();
+      ctx.moveTo(-10 * u, 11 * u);
+      ctx.quadraticCurveTo(-10 * u, -8 * u, 11 * u, -11 * u);
+      ctx.quadraticCurveTo(9 * u, 8 * u, -10 * u, 11 * u);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-10 * u, 11 * u);
+      ctx.lineTo(4 * u, -4 * u);
+      ctx.stroke();
+    } else if (v.crest === 'arch') {
+      ctx.beginPath();
+      ctx.moveTo(-15 * u, -4 * u);
+      ctx.quadraticCurveTo(0, -10 * u, 15 * u, -4 * u);
+      ctx.moveTo(-11 * u, -4 * u);
+      ctx.lineTo(-11 * u, 11 * u);
+      ctx.moveTo(11 * u, -4 * u);
+      ctx.lineTo(11 * u, 11 * u);
+      ctx.moveTo(-15 * u, 11 * u);
+      ctx.lineTo(15 * u, 11 * u);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 11 * u, 5 * u, Math.PI, 0);
+      ctx.stroke();
+    } else if (v.crest === 'grid') {
+      ctx.beginPath();
+      ctx.moveTo(-14 * u, -6 * u);
+      ctx.lineTo(14 * u, -6 * u);
+      ctx.moveTo(-14 * u, 6 * u);
+      ctx.lineTo(14 * u, 6 * u);
+      ctx.moveTo(-6 * u, -13 * u);
+      ctx.lineTo(-6 * u, 13 * u);
+      ctx.moveTo(6 * u, -13 * u);
+      ctx.lineTo(6 * u, 13 * u);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.2 * u, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, 0, 12 * u, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, -10 * u);
+      ctx.lineTo(4.5 * u, 0);
+      ctx.lineTo(0, 10 * u);
+      ctx.lineTo(-4.5 * u, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function renderTerritoryCard(scale) {
     var info = territoryInfo();
     if (!info) return null;
     var T = window.BW_TERRITORY;
     var stats = info.stats;
     var rankInfo = info.rank;
+    var visual = (info.fief && info.fief.visual) || { crest: 'compass', motif: '测绘四象', color: rankInfo.rank.color, accentBg: '#EBEDF0' };
+    var accent = visual.color || rankInfo.rank.color;
     var W = 720;
     var H = 960;
     var canvas = document.createElement('canvas');
@@ -3502,49 +3694,38 @@
     var ctx = canvas.getContext('2d');
     ctx.scale(scale || 2, scale || 2);
 
-    // 底色
-    var bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#F3F5FB');
-    bg.addColorStop(1, '#E8ECFB');
-    ctx.fillStyle = bg;
+    ctx.fillStyle = '#F2F3F5';
     ctx.fillRect(0, 0, W, H);
 
-    // 爵位色带
-    ctx.fillStyle = rankInfo.rank.color;
+    ctx.fillStyle = accent;
     ctx.fillRect(0, 0, W, 10);
 
-    // 印章
-    ctx.save();
-    ctx.translate(W / 2, 150);
-    ctx.beginPath();
-    ctx.arc(0, 0, 62, 0, Math.PI * 2);
-    ctx.fillStyle = rankInfo.rank.color;
-    ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 64px -apple-system, "PingFang SC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(rankInfo.rank.seal, 0, 4);
-    ctx.restore();
+    drawCrestOnCanvas(ctx, visual, rankInfo.rank.order, W / 2, 132, 92);
 
-    // 标题：封号（幕府侯），无封号则只写爵位
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#111827';
-    ctx.font = 'bold 46px -apple-system, "PingFang SC", sans-serif';
-    var cardTitle = (info.fief && info.fief.fief) ? info.fief.title : rankInfo.rank.title;
-    ctx.fillText(cardTitle, W / 2, 268);
+    ctx.fillStyle = '#14161A';
+    ctx.font = 'bold 44px -apple-system, "PingFang SC", sans-serif';
+    var cardTitle = fiefTitleText(info);
+    ctx.fillText(cardTitle, W / 2, 240);
 
-    ctx.fillStyle = '#6B7280';
-    ctx.font = '22px -apple-system, "PingFang SC", sans-serif';
+    ctx.fillStyle = '#4B5260';
+    ctx.font = '21px -apple-system, "PingFang SC", sans-serif';
     var cardSub = (info.fief && info.fief.fief)
-      ? rankInfo.rank.title + ' · ' + rankInfo.rank.desc
+      ? info.fief.featureLabel + ' · ' + visual.motif + ' · ' + rankInfo.rank.desc
       : rankInfo.rank.desc;
-    ctx.fillText(cardSub, W / 2, 305);
+    ctx.fillText(cardSub, W / 2, 278);
 
-    // 疆域图形
-    var mapTop = 350;
-    var mapSize = 340;
-    if (stats.hull && stats.hull.length >= 3) {
+    var mapTop = 322;
+    var mapSize = 356;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = '#E4E6EA';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(72, mapTop, W - 144, mapSize, 20);
+    ctx.fill();
+    ctx.stroke();
+
+    if (stats.hasTerritory && stats.hull && stats.hull.length >= 3) {
       var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
       stats.hull.forEach(function (pt) {
         if (pt.x < minX) minX = pt.x;
@@ -3554,7 +3735,7 @@
       });
       var spanX = Math.max(1, maxX - minX);
       var spanY = Math.max(1, maxY - minY);
-      var scaleFit = Math.min((mapSize - 40) / spanX, (mapSize - 40) / spanY);
+      var scaleFit = Math.min((W - 220) / spanX, (mapSize - 56) / spanY);
       var offX = W / 2 - (minX + maxX) / 2 * scaleFit;
       var offY = mapTop + mapSize / 2 + (minY + maxY) / 2 * scaleFit;
 
@@ -3565,56 +3746,71 @@
         if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
       });
       ctx.closePath();
-      ctx.fillStyle = rankInfo.rank.color + '33';
+      ctx.fillStyle = accent + '26';
       ctx.fill();
-      ctx.strokeStyle = rankInfo.rank.color;
+      ctx.strokeStyle = accent;
       ctx.lineWidth = 3;
       ctx.stroke();
 
-      // 顶点
-      stats.hull.forEach(function (pt) {
+      (stats.trackSegmentsFlat || []).forEach(function (seg) {
+        if (seg.length < 2) return;
+        ctx.beginPath();
+        seg.forEach(function (pt, idx) {
+          var px = offX + pt.x * scaleFit;
+          var py = offY - pt.y * scaleFit;
+          if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.strokeStyle = '#0F8F7A';
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      });
+
+      (stats.poiPointsFlat || []).forEach(function (pt) {
         ctx.beginPath();
         ctx.arc(offX + pt.x * scaleFit, offY - pt.y * scaleFit, 5, 0, Math.PI * 2);
-        ctx.fillStyle = rankInfo.rank.color;
+        ctx.fillStyle = '#FFFFFF';
         ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = accent;
+        ctx.stroke();
       });
     } else {
-      ctx.fillStyle = '#9CA3AF';
-      ctx.font = '22px -apple-system, "PingFang SC", sans-serif';
-      ctx.fillText('再开 3 个盲盒即可围出疆域', W / 2, mapTop + mapSize / 2);
+      ctx.fillStyle = '#7A818F';
+      ctx.font = '21px -apple-system, "PingFang SC", sans-serif';
+      ctx.fillText('用真实步行轨迹走出闭合区域后解锁领地图形', W / 2, mapTop + mapSize / 2);
     }
 
-    // 数据行
-    var statY = mapTop + mapSize + 40;
+    var statY = mapTop + mapSize + 56;
     var cols = [
-      { v: T.formatArea(stats.areaKm2), l: '疆域面积' },
-      { v: String(stats.pointCount), l: '占领地点' },
-      { v: Math.round(stats.spanM) + 'm', l: '最长跨度' }
+      { v: T.formatArea(stats.areaKm2), l: '合围面积' },
+      { v: (stats.walkedKm || 0).toFixed(2) + ' km', l: '轨迹里程' },
+      { v: String(stats.exploredCells || stats.pointCount || 0), l: '探索格' }
     ];
     cols.forEach(function (c, i) {
       var cx = W * (i + 0.5) / 3;
-      ctx.fillStyle = '#111827';
-      ctx.font = 'bold 40px -apple-system, "PingFang SC", sans-serif';
+      ctx.fillStyle = '#14161A';
+      ctx.font = 'bold 38px -apple-system, "PingFang SC", sans-serif';
       ctx.fillText(c.v, cx, statY);
-      ctx.fillStyle = '#9CA3AF';
+      ctx.fillStyle = '#7A818F';
       ctx.font = '20px -apple-system, "PingFang SC", sans-serif';
       ctx.fillText(c.l, cx, statY + 34);
     });
 
-    // 页脚
-    ctx.fillStyle = '#9CA3AF';
-    ctx.font = '20px -apple-system, "PingFang SC", sans-serif';
-    ctx.fillText('步谜 StepRiddle · ' + new Date().toLocaleDateString('zh-CN'), W / 2, H - 56);
+    ctx.fillStyle = '#7A818F';
+    ctx.font = '19px -apple-system, "PingFang SC", sans-serif';
+    ctx.fillText('步迷 Walkaholic · ' + new Date().toLocaleDateString('zh-CN'), W / 2, H - 52);
 
     return canvas;
   }
 
   function openTerritoryShare() {
     var canvas = renderTerritoryCard(2);
-    if (!canvas) { showToast('还画不出疆域卡', '🗺️'); return; }
+    if (!canvas) { showToast('还画不出领地印记', '🧭'); return; }
     var url = canvas.toDataURL('image/png');
     var info = territoryInfo();
-    var rows = '<img class="sharecard__img" src="' + url + '" alt="我的疆域身份卡">' +
+    var rows = '<img class="sharecard__img" src="' + url + '" alt="我的领地身份印记">' +
       '<p class="sharecard__hint">长按图片保存，或截图分享给朋友</p>';
     dom.overlayRoot.innerHTML = modalShell(rows, '我的封号 · ' + fiefTitleText(info));
     dom.overlayRoot.hidden = false;
@@ -3625,7 +3821,6 @@
     var profile = state.profile;
     var level = levelInfo();
     var achievements = achievementList();
-    var unlocked = achievements.filter(function (item) { return item.unlocked; });
 
     var strip = achievements.map(function (item) {
       return '<a class="abadge ' + (item.unlocked ? 'abadge--on' : 'abadge--off') + '" href="#/achievements"' +
@@ -3664,8 +3859,8 @@
       '<span class="setting__label">隐私与安全</span>' +
       '<span class="setting__chev" aria-hidden="true">' + ICON.chevron + '</span>' +
       '</button>' +
-      '<button type="button" class="setting setting--danger" data-action="clear-data" aria-label="清除演示数据">' +
-      '<span class="setting__label">清除演示数据</span>' +
+      '<button type="button" class="setting setting--danger" data-action="clear-data" aria-label="清除本机数据">' +
+      '<span class="setting__label">清除本机数据</span>' +
       '<span class="setting__chev" aria-hidden="true">' + ICON.chevron + '</span>' +
       '</button>' +
       '<button type="button" class="setting" data-action="go-datasource" aria-label="数据源">' +
@@ -3684,7 +3879,7 @@
       '<section class="levelcard" aria-label="等级">' +
       '<div class="levelcard__top">' +
       '<p class="levelcard__lv">散步 Lv.' + level.level + '<small>· ' + esc(level.name) + '</small></p>' +
-      '<span class="levelcard__avatar" aria-hidden="true">🫥</span>' +
+      '<span class="levelcard__avatar" aria-hidden="true">🧭</span>' +
       '</div>' +
       '<div class="levelbar">' +
       '<div class="levelbar__track" role="progressbar" aria-valuemin="0" aria-valuemax="800" aria-valuenow="' + level.into + '" aria-label="等级经验 ' + level.into + '/800">' +
@@ -3693,7 +3888,7 @@
       '<div class="levelbar__meta"><span>' + level.into + '/800</span><span>距离下一级 ' + (800 - level.into) + '</span></div>' +
       '</div>' +
       '<div class="levelstats">' +
-      '<div><b>' + profile.totalKm.toFixed(1) + '<span style="font-size:8px;color:rgba(17,24,39,.45);margin-left:2px">km</span></b><span>累计里程</span></div>' +
+      '<div><b>' + profile.totalKm.toFixed(1) + '<span style="font-size:8px;color:var(--ink-3);margin-left:2px">km</span></b><span>累计里程</span></div>' +
       '<div><b>' + profile.boxesOpened + '</b><span>开盒</span></div>' +
       '<div><b>' + profile.streakDays + '</b><span>连续天数</span></div>' +
       '</div>' +
@@ -3711,10 +3906,7 @@
 
 
   /* ============================================================
-     我的城市（个人地图）
-     - 画疆域多边形（凸包）+ 已占领地点
-     - 不画轨迹（Web 端不记录轨迹，只画已开盒的真实地点）
-     - 没有疆域时显示空状态，绝不画假多边形
+     领地图（由行走轨迹合围生成的个人版图）
      ============================================================ */
   function myMapHTML() {
     var info = territoryInfo();
@@ -3726,27 +3918,21 @@
     var T = window.BW_TERRITORY;
     var stats = info.stats;
     var rankInfo = info.rank;
-    var color = rankInfo.rank.color;
-    var hasTerritory = stats.hull && stats.hull.length >= 3;
+    var color = (info.fief && info.fief.visual && info.fief.visual.color) || rankInfo.rank.color;
+    var hasTerritory = !!stats.hasTerritory && stats.hull && stats.hull.length >= 3;
 
-    // 视野：取所有占领点（含非凸包点）的包围盒
-    var pts = info.points;
     var mapSvg = '';
-    if (!pts.length) {
-      mapSvg = '<div class="mymap__empty"><span aria-hidden="true">🗺️</span>' +
-        '<p>地图还是空的</p><p class="mymap__empty-sub">开一个盲盒走完，地点会自己长在这张图上</p></div>';
+    if (!hasTerritory) {
+      mapSvg = '<div class="mymap__empty"><span aria-hidden="true">🧭</span>' +
+        '<p>领地尚未合围</p>' +
+        '<p class="mymap__empty-sub">步行追踪至少 3 个连续点并围出 50 m² 以上区域，领地才会长在这里</p></div>';
     } else {
-      var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-      var sumLat = 0;
-      pts.forEach(function (p) { sumLat += p.lat; });
-      var meanLat = sumLat / pts.length;
-      var kx = Math.cos(meanLat * Math.PI / 180) * 111320;
-      var ky = 110540;
-      var origin = pts[0];
-      var projected = pts.map(function (p) {
-        return { x: (p.lon - origin.lon) * kx, y: (p.lat - origin.lat) * ky, name: p.name };
+      var allFlat = stats.hull.concat(stats.poiPointsFlat || []);
+      (stats.trackSegmentsFlat || []).forEach(function (seg) {
+        allFlat = allFlat.concat(seg);
       });
-      projected.forEach(function (p) {
+      var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      allFlat.forEach(function (p) {
         if (p.x < minX) minX = p.x;
         if (p.x > maxX) maxX = p.x;
         if (p.y < minY) minY = p.y;
@@ -3754,7 +3940,7 @@
       });
       var spanX = Math.max(1, maxX - minX);
       var spanY = Math.max(1, maxY - minY);
-      var VW = 320, VH = 320, PAD = 34;
+      var VW = 320, VH = 320, PAD = 32;
       var scale = Math.min((VW - PAD * 2) / spanX, (VH - PAD * 2) / spanY);
       var offX = VW / 2 - (minX + maxX) / 2 * scale;
       var offY = VH / 2 + (minY + maxY) / 2 * scale;
@@ -3763,46 +3949,49 @@
         return { x: offX + x * scale, y: offY - y * scale };
       }
 
-      var polyPath = '';
-      if (hasTerritory) {
-        polyPath = stats.hull.map(function (h, i) {
-          var sp = toSvg(h.x, h.y);
-          return (i === 0 ? 'M ' : ' L ') + sp.x.toFixed(1) + ' ' + sp.y.toFixed(1);
-        }).join('') + ' Z';
-      }
+      var polyPath = stats.hull.map(function (h, i) {
+        var sp = toSvg(h.x, h.y);
+        return (i === 0 ? 'M ' : ' L ') + sp.x.toFixed(1) + ' ' + sp.y.toFixed(1);
+      }).join('') + ' Z';
 
-      var dots = projected.map(function (p) {
-        var sp = toSvg(p.x, p.y);
-        return '<circle cx="' + sp.x.toFixed(1) + '" cy="' + sp.y.toFixed(1) + '" r="4.5" fill="' + color + '" opacity=".85"/>';
+      var trackPaths = (stats.trackSegmentsFlat || []).map(function (seg) {
+        if (seg.length < 2) return '';
+        var d = seg.map(function (pt, idx) {
+          var sp = toSvg(pt.x, pt.y);
+          return (idx === 0 ? 'M ' : ' L ') + sp.x.toFixed(1) + ' ' + sp.y.toFixed(1);
+        }).join('');
+        return '<path d="' + d + '" fill="none" stroke="#0F8F7A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>';
       }).join('');
 
-      var hullDots = '';
-      if (hasTerritory) {
-        hullDots = stats.hull.map(function (h) {
-          var sp = toSvg(h.x, h.y);
-          return '<circle cx="' + sp.x.toFixed(1) + '" cy="' + sp.y.toFixed(1) + '" r="6.5" fill="#FFFFFF" stroke="' + color + '" stroke-width="2.5"/>';
-        }).join('');
-      }
+      var poiDots = (stats.poiPointsFlat || []).map(function (p) {
+        var sp = toSvg(p.x, p.y);
+        return '<circle cx="' + sp.x.toFixed(1) + '" cy="' + sp.y.toFixed(1) + '" r="4.5" fill="#FFFFFF" stroke="' + color + '" stroke-width="2"/>';
+      }).join('');
 
-      mapSvg = '<svg class="mymap__svg" viewBox="0 0 ' + VW + ' ' + VH + '" role="img" aria-label="我的疆域地图">' +
+      var hullDots = stats.hull.map(function (h) {
+        var sp = toSvg(h.x, h.y);
+        return '<circle cx="' + sp.x.toFixed(1) + '" cy="' + sp.y.toFixed(1) + '" r="3.5" fill="' + color + '" opacity=".75"/>';
+      }).join('');
+
+      mapSvg = '<svg class="mymap__svg" viewBox="0 0 ' + VW + ' ' + VH + '" role="img" aria-label="行走轨迹领地图">' +
         '<rect x="0" y="0" width="' + VW + '" height="' + VH + '" fill="none"/>' +
-        (polyPath ? '<path d="' + polyPath + '" fill="' + color + '" fill-opacity=".18" stroke="' + color + '" stroke-width="2.5" stroke-linejoin="round"/>' : '') +
-        dots + hullDots +
+        '<path d="' + polyPath + '" fill="' + color + '" fill-opacity=".16" stroke="' + color + '" stroke-width="2" stroke-linejoin="round"/>' +
+        trackPaths + hullDots + poiDots +
         '</svg>';
     }
 
-    var statsRow = pts.length ? '<div class="mymap__stats">' +
-      '<div><b>' + esc(T.formatArea(stats.areaKm2)) + '</b><span>疆域面积</span></div>' +
-      '<div><b>' + stats.pointCount + '</b><span>占领地点</span></div>' +
-      '<div><b>' + Math.round(stats.spanM) + '<i>m</i></b><span>最长跨度</span></div>' +
-      '</div>' : '';
+    var statsRow = '<div class="mymap__stats">' +
+      '<div><b>' + esc(T.formatArea(stats.areaKm2)) + '</b><span>合围面积</span></div>' +
+      '<div><b>' + (stats.walkedKm || 0).toFixed(2) + '<i>km</i></b><span>轨迹里程</span></div>' +
+      '<div><b>' + (stats.exploredCells || 0) + '</b><span>探索格</span></div>' +
+      '</div>';
 
     return '<div class="page">' +
       '<div class="page__bar"><button class="iconbtn" data-action="back-profile" aria-label="返回">' + ICON.back + '</button></div>' +
-      '<header class="pagehead"><h1>我的城市</h1></header>' +
+      '<header class="pagehead"><h1>我的领地</h1></header>' +
       '<section class="mymap__card">' +
       '<div class="mymap__head">' +
-      '<span class="territory__seal" style="--rank-color:' + color + '">' + esc(rankInfo.rank.seal) + '</span>' +
+      territoryEmblemMarkup(info, 50) +
       '<div><p class="mymap__rank">' + esc(fiefTitleText(info)) + '</p>' +
       '<p class="mymap__desc">' + esc(fiefDescText(info)) + '</p></div>' +
       '</div>' +
@@ -3810,13 +3999,12 @@
       statsRow +
       '</section>' +
       (hasTerritory
-        ? '<p class="mymap__note">' + esc(T.formatArea(stats.areaKm2)) + ' 的疆域由 ' + stats.hullPointCount +
-          ' 个边界点围成 · 再开新地点可以扩大范围</p>' +
-          (info.fief && info.fief.fief ? '<p class="mymap__note mymap__basis">封号依据：' + esc(info.fief.basis) + '</p>' : '') +
-          (info.rank.capped ? '<p class="mymap__note mymap__basis">⚠️ ' + esc(T.formatArea(stats.areaKm2)) +
-            ' 的边界只有 ' + stats.pointCount + ' 个探索点支撑，因此只授予「' + esc(info.rank.rank.title) +
-            '」。再探索 ' + info.rank.pointsNeeded + ' 个点可晋「' + esc(info.rank.blockedBy.title) + '」</p>' : '')
-        : '<p class="mymap__note">至少 3 个真实地点才能围成一片疆域</p>') +
+        ? '<p class="mymap__note">' + esc(T.formatArea(stats.areaKm2)) + ' 领地由 ' + stats.trackPointCount +
+          ' 个真实步行轨迹点合围 · 绿线为步行轨迹</p>' +
+          (info.fief && info.fief.basis ? '<p class="mymap__note mymap__basis">立封依据：' + esc(info.fief.basis) + '</p>' : '') +
+          (info.rank.capped ? '<p class="mymap__note mymap__basis">轨迹边界已达到更大爵位，但目前仅覆盖 ' + (stats.exploredCells || stats.pointCount) +
+            ' 个探索格 · 再探索 ' + info.rank.pointsNeeded + ' 格可晋「' + esc(info.rank.blockedBy.title) + '」</p>' : '')
+        : '<p class="mymap__note">在户外沿着自己的步行轨迹绕行合围后，系统会根据地貌起伏与沿途地标自动立封</p>') +
       '</div>';
   }
 
@@ -3909,7 +4097,10 @@
       '<div class="taskcard__body"><p class="taskcard__title">🎯 小任务：</p>' +
       '<p class="taskcard__text">' + esc(place.task) + '</p></div>' +
       '</div>' +
-      '<div class="modal__actions"><button type="button" class="btn btn--primary" data-action="close-modal">知道了</button></div>';
+      '<div class="modal__actions">' +
+      '<button type="button" class="btn btn--ghost" data-action="replay-place" data-id="' + esc(place.id) + '">再去一次</button>' +
+      '<button type="button" class="btn btn--primary" data-action="close-modal">知道了</button>' +
+      '</div>';
     dom.overlayRoot.innerHTML = modalShell(inner, '地点卡片');
   }
 
@@ -4422,9 +4613,9 @@
     var resultBlock = passed
       ? '<div class="result result--pass">' +
         '<div class="result__big">找到 · 探索值 +' + shot.seekerPoints + '</div>' +
-        '<p class="result__sub">作者 +' + shot.authorPoints + ' · 相似度 ' + percent + '%</div>' +
+        '<p class="result__sub">作者 +' + shot.authorPoints + ' · 相似度 ' + percent + '%</p>' +
         '<p class="result__verdict">' + esc(shot.verdict) + '</p>' +
-        '<button class="btn btn--primary btn--block" data-action="go-seek" aria-label="继续找别的">继续找别的</button>'
+        '<button class="btn btn--primary btn--block" data-action="go-seek" aria-label="继续找别的">继续找别的</button></div>'
       : '<div class="result result--soft">' +
         '<div class="result__big">' + esc(shot.verdict) + '</div>' +
         '<p class="result__sub">相似度 ' + percent + '% · 给了 +10 辛苦分，惊喜继续等别人</p>' +
@@ -4657,6 +4848,7 @@
 
   function render() {
     clearTimers();
+    document.body.removeAttribute('data-sheet');
     var route = currentRoute();
     ui.route = route;
     var isReveal = route === '/reveal';
@@ -4774,12 +4966,7 @@
         html = datasourceHTML();
         break;
       default:
-        document.body.removeAttribute('data-sheet');
         html = homeHTML();
-    }
-
-    if (route === '/debug') {
-      html = debugHTML();
     }
 
     dom.main.innerHTML = html;
@@ -4929,7 +5116,12 @@
         patch,
         ui.mood,
         duration.startMeters,
-        { radiusScale: conf.radiusScale, relax: conf.relax }
+        {
+          radiusScale: conf.radiusScale,
+          relax: conf.relax,
+          direction: ui.exploreDirection,
+          scope: ui.scope
+        }
       ).then(function (result) {
         var place = result && result.place;
         var real = place && isRealSource(place.source);
@@ -5025,11 +5217,11 @@
   }
 
   function copyCode() {
-    var code = D.TOGETHER_CODE;
+    var code = state.profile.togetherCode || D.TOGETHER_CODE;
     var fallback = function () { showToast('同频码 ' + code, '📋'); };
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(code).then(function () {
-        showToast('同频码已复制', '📋');
+        showToast('同频码已复制 · ' + code, '📋');
       }, fallback);
     } else {
       fallback();
@@ -5096,6 +5288,42 @@
         ui.area = target.getAttribute('data-value');
         setPressed('.areachips .chipbtn', ui.area);
         break;
+      case 'select-scope':
+        ui.scope = target.getAttribute('data-value') || 'walk';
+        setPressed('[data-action="select-scope"]', ui.scope);
+        break;
+      case 'open-last-card': {
+        var lastId = target.getAttribute('data-id');
+        if (lastId) openCardModal(lastId);
+        break;
+      }
+      case 'replay-place': {
+        var pid = target.getAttribute('data-id');
+        var rp = pid ? placeOf(pid) : null;
+        closeModal();
+        if (!rp) { showToast('找不到这个地点了', '⚠️'); break; }
+        startSession(rp, { source: rp.source || 'catalog' });
+        navigate('/journey');
+        showToast('再次出发 · 目的地仍然在路上见', '🧭', { duration: 2000 });
+        break;
+      }
+      case 'regen-code': {
+        state.profile.togetherCode = makeTogetherCode();
+        save();
+        render();
+        showToast('新同频码 · ' + state.profile.togetherCode, '🔁');
+        break;
+      }
+      case 'join-code': {
+        var inp = $('#join-code-input');
+        var raw = inp ? inp.value.trim().toUpperCase() : '';
+        if (!raw || raw.length < 4) { showToast('输入 4 位以上同频码', '✍️'); inp && inp.focus(); break; }
+        state.profile.joinedTogetherCode = raw;
+        save();
+        render();
+        showToast('已加入同频码 · ' + raw, '🤝');
+        break;
+      }
       case 'shake':
         handleShake(target);
         break;

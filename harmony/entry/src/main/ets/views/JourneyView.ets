@@ -372,7 +372,7 @@ export struct JourneyView {
     }
   }
 
-  private onGeoPoint(point: GeoPoint, accuracyMeters: number): void {
+  private onGeoPoint(point: GeoPoint, accuracyMeters: number, altitudeMeters?: number): void {
     if (this.stallTimer >= 0) {
       clearTimeout(this.stallTimer);
       this.stallTimer = -1;
@@ -396,7 +396,7 @@ export struct JourneyView {
     // 个人城市地图的轨迹：只在步行段记（开车段记进去，城市地图就成了行车记录）
     if (!this.isDriveSegment()) {
       try {
-        getStoreInstance().track().append(point, Date.now());
+        getStoreInstance().track().append(point, Date.now(), altitudeMeters, accuracyMeters);
       } catch (err) {
         // 轨迹失败不影响导航
       }

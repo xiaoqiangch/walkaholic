@@ -77,8 +77,10 @@ export interface AppSnapshot {
   revealSerial?: string;
   /** 当前地点对应的卡片（收录后才有值，用于「去图鉴看看」跳转） */
   currentCard?: PlaceCardType;
-  /** 同频码：好友输入同一个码，各自开盒、结束后交换线索（演示值即可） */
+  /** 同频码：好友输入同一个码，各自开盒、结束后交换线索 */
   togetherCode: string;
+  /** 已加入的好友同频码（空串表示未加入） */
+  joinedTogetherCode?: string;
   /** 抽盒设置 */
   selectedMood: Mood;
   selectedDuration: WalkDuration;
@@ -238,6 +240,10 @@ export interface WalkaholicStoreApi {
   reactToPost(postID: string, reaction: ReactionKey): void;
   /** 发布一条动态到圈子（当前地点的名字已经揭晓） */
   share(caption: string, now?: number): FeedPost | undefined;
+  /** 重新生成本机同频码 */
+  regenerateTogetherCode(): string;
+  /** 加入或清除好友同频码 */
+  joinTogetherCode(code: string): boolean;
   /** 结算一次「寻到」：发放双向探索值、标记已找到 */
   completeSurpriseFind(surpriseId: string, similarity: number): SurpriseFindResult | undefined;
 

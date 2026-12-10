@@ -1,32 +1,22 @@
-/* 步谜 · 采邑封号（疆域冠名）
+/* 步谜 · 领地封号与特征视觉形象（纯函数，三端共用契约）
  *
- * ============ 制度依据 ============
- * 《周礼·春官·大宗伯》：公、侯、伯、子、男五等，各有封疆。
- * 《汉书·地理志》：王国以郡为国名（胶东、胶西、淄川、济南…），侯国以县为食邑。
- * 《后汉书·百官志》：列侯「功大者食县，小者食乡、亭」。
- * 唐代：亲王、郡王以州郡名（汾阳王、太原王），国公以国名（赵国公）。
- * 秦汉二十等爵：第十九级「关内侯」，有爵无国，泛称「关内」。
- *
- * ============ 现代适配规则 ============
- * 封号 = 采邑名 + 爵位。例：幕府侯、紫峰伯、胶东王。
- *
- * 一、爵位后缀由疆域面积决定（见 RANKS，与爵位系统共用）。
- * 二、采邑名取自用户疆域内**真实地点**的专名：
- *     1) 剥离行政区前缀（南京、鼓楼区、玄武区…）
- *     2) 剥离通用后缀（博物馆、步行街、大厦、公园、故居、遗址…）
- *     3) 保留 1–3 字专名；空或过泛则换下一个候选，全部失败则不冠名
- * 三、地名粒度随爵位升高而变粗，但不硬拔高：
- *     王 → 城市古称（南京→金陵、杭州→临安）；无古称则用城市名
- *     公/侯/伯/子/男 → 领地内地点的专名
- * 四、跨城疆域：
- *     王 → 「{大区}王」用所在省/城市古称
- *     侯 → 特例「关内侯」（历史真实爵位，表跨越关塞的大片封地）
- * 五、**绝不编造**：取不到合格地名时，只显示爵位（如「侯爵」），不硬凑。
+ * 规则：
+ * 1) 封号格式统一为「{特征或地标}-{爵位}」，如「高地-伯爵」「玄武湖-公爵」「水岸-子爵」。
+ * 2) 特征前缀优先从真实行走轨迹几何/海拔与沿途地标特征推演：
+ *    - 若轨迹具备明显海拔起伏（≥25m 爬升或高地山岭特征），或轨迹无著名地标时，
+ *      直接以地貌特征冠名（「高地」「水岸」「林麓」「古坊」「长街」「原野」）。
+ *    - 若轨迹包围区内有著名自然/人文地标（如「玄武湖」「紫金山」「秦淮河」），
+ *      保留其完整地标称谓，如「玄武湖-公爵」。
+ *    - 王/公级跨城无单一著名地标时，可使用治所城市古称/大区古称（「金陵-王」「江东-公爵」）。
+ * 3) 绝不编造虚构地名：泛词（人民公园、3号楼）与过泛都市通名自动过滤。
  */
 (function (root) {
   'use strict';
 
-  /* ---------- 1. 城市古称（《读史方舆纪要》《元和郡县志》所载常用别称） ---------- */
+  var T_MOD = (typeof module !== 'undefined' && module.exports)
+    ? require('./territory.js')
+    : (root && root.BW_TERRITORY ? root.BW_TERRITORY : {});
+
   var CITY_ALIASES = {
     '南京': ['金陵', '建康', '应天'],
     '北京': ['燕京', '北平', '幽州'],
@@ -68,11 +58,9 @@
     '乌鲁木齐': ['迪化', '轮台'],
     '拉萨': ['逻些', '惹萨'],
     '石家庄': ['真定', '常山'],
-    '天津': ['直沽', '津门'],
-    '青岛': ['胶澳', '琴岛']
+    '天津': ['直沽', '津门']
   };
 
-  /* ---------- 1b. 城市 → 省份（跨城王级据此取大区古称） ---------- */
   var CITY_PROVINCE = {
     '南京': '江苏', '苏州': '江苏', '无锡': '江苏', '常州': '江苏', '镇江': '江苏',
     '扬州': '江苏', '徐州': '江苏', '南通': '江苏', '盐城': '江苏', '泰州': '江苏',
@@ -89,7 +77,6 @@
     '呼和浩特': '内蒙古', '海口': '海南'
   };
 
-  /* ---------- 2. 大区（王级跨城时用） ---------- */
   var REGION_NAMES = {
     '山东': '胶东', '江苏': '江东', '浙江': '会稽', '广东': '岭南',
     '广西': '岭南', '福建': '闽海', '湖南': '湘中', '湖北': '荆楚',
@@ -100,8 +87,6 @@
     '青海': '河湟', '西藏': '吐蕃', '海南': '琼崖'
   };
 
-  /* ---------- 3. 剥离规则 ---------- */
-  // 行政区前缀（按长度降序，长的先剥）
   var ADMIN_PREFIXES = [
     '内蒙古自治区', '广西壮族自治区', '宁夏回族自治区', '新疆维吾尔自治区', '西藏自治区',
     '北京市', '上海市', '天津市', '重庆市',
@@ -121,7 +106,6 @@
     '门头沟', '房山', '通州', '顺义', '昌平', '大兴', '怀柔'
   ];
 
-  // 通用后缀（按长度降序）
   var GENERIC_SUFFIXES = [
     '国家级自然保护区', '省级文物保护单位', '全国重点文物保护单位', '历史文化街区',
     '生活文化中心', '商业综合体', '文化艺术中心', '体育文化公园',
@@ -139,12 +123,22 @@
     '旧址纪念馆', '纪念堂', '旅游景区', '风景区', '旅游区', '公馆区', '公馆',
     '书店', '书吧', '咖啡馆', '咖啡店', '茶馆', '茶舍', '酒吧', '酒馆',
     '餐厅', '饭店', '饭馆', '客栈', '旅社', '民宿', '食堂', '面馆',
-    '陵', '寝', '墓', '坛', '庙', '祠', '关', '门', '渡', '苑', '圃',
+    '陵', '寝', '墓', '坛', '关', '门', '渡', '苑', '圃',
     '榭', '轩', '斋', '居', '庐', '舍', '屋', '宅', '府', '第', '墅',
     '溪', '涧', '泉', '井', '潭', '池', '塘', '湾', '浦', '洲', '屿', '崖', '峪', '岗', '岭', '峰'
   ];
 
-  /** 返回列表里能匹配文本开头的最长项 */
+  var GENERIC_STEMS = [
+    '人民', '博物', '文化', '艺术', '商业', '中心', '体育', '休闲', '生活', '购物',
+    '国际', '世纪', '现代', '中央', '城市', '市民', '群众', '工人', '劳动', '青年',
+    '少年', '儿童', '妇幼', '老年', '第一', '第二', '第三', '大', '小', '新', '老',
+    '东', '西', '南', '北', '中', '上', '下', '前', '后', '左', '右',
+    '小区', '社区', '街道', '路口', '车站', '医院', '学校', '超市', '商场', '酒店',
+    '高地', '水岸', '林麓', '古坊', '长街', '原野'
+  ];
+
+  var LANDMARK_TAIL_RE = /(湖|山|峰|岭|江|河|溪|湾|洲|潭|泉|岛|园|林|寺|庙|陵|塔|坊|巷|门|台|桥|阁)$/;
+
   function longestPrefixMatch(text, list) {
     var best = null;
     for (var i = 0; i < list.length; i += 1) {
@@ -156,7 +150,6 @@
     return best;
   }
 
-  /** 返回列表里能匹配文本结尾的最长项 */
   function longestSuffixMatch(text, list) {
     var best = null;
     for (var i = 0; i < list.length; i += 1) {
@@ -168,90 +161,81 @@
     return best;
   }
 
-  function stripOne(text, list) {
-    for (var i = 0; i < list.length; i += 1) {
-      var token = list[i];
-      if (text.length >= token.length && text.indexOf(token) === 0) {
-        return text.slice(token.length);
-      }
-    }
-    return null;
-  }
-
-  function stripSuffixOne(text, list) {
-    for (var i = 0; i < list.length; i += 1) {
-      var token = list[i];
-      if (text.length >= token.length && text.slice(-token.length) === token) {
-        return text.slice(0, text.length - token.length);
-      }
-    }
-    return null;
-  }
-
-  // 不能当地名的泛词（出现在很多地方，没有"采邑"意味）
-  var GENERIC_STEMS = [
-    '人民', '博物', '文化', '艺术', '商业', '中心', '体育', '休闲', '生活', '购物',
-    '国际', '世纪', '现代', '中央', '城市', '市民', '群众', '工人', '劳动', '青年',
-    '少年', '儿童', '妇幼', '老年', '第一', '第二', '第三', '大', '小', '新', '老',
-    '东', '西', '南', '北', '中', '上', '下', '前', '后', '左', '右',
-    '小区', '社区', '街道', '路口', '车站', '医院', '学校', '超市', '商场', '酒店'
+  var LANDMARK_WRAPPER_SUFFIXES = [
+    '风景名胜区', '旅游风景区', '森林公园', '湿地公园', '生态公园', '文化公园', '历史文化街区',
+    '风景区', '旅游区', '旅游景区', '景区', '公园'
   ];
 
-  /** 从地点名提取专名；返回 '' 表示提不出来（不硬凑） */
+  function cleanLandmarkBase(rawName) {
+    if (!rawName || typeof rawName !== 'string') return '';
+    var name = rawName.trim();
+    if (!name) return '';
+    name = name.replace(/[（(【\[].*?[）)】\]]/g, '').trim();
+    name = name.split(/[·•]/)[0].trim();
+    name = name.split(/[-—–]/)[0].trim();
+
+    var wrap = longestSuffixMatch(name, LANDMARK_WRAPPER_SUFFIXES);
+    if (wrap && name.length - wrap.length >= 2) {
+      var unwrapped = name.slice(0, name.length - wrap.length);
+      if (LANDMARK_TAIL_RE.test(unwrapped)) {
+        name = unwrapped;
+      }
+    }
+
+    var prefix = longestPrefixMatch(name, ADMIN_PREFIXES);
+    if (prefix && name.length - prefix.length >= 2) {
+      var stripped = name.slice(prefix.length);
+      var explicitAdmin = /[省市区县]$/.test(prefix) || isCityName(prefix);
+      if (explicitAdmin && (stripped.length >= 3 || !LANDMARK_TAIL_RE.test(name))) {
+        name = stripped;
+      }
+    }
+    return name;
+  }
+
+  /** 保留天然/人文完整地标名（如「玄武湖」「紫金山」「幕府山」「夫子庙」） */
+  function preserveLandmarkName(rawName) {
+    var base = cleanLandmarkBase(rawName);
+    if (!base || /^[0-9A-Za-z]/.test(base)) return '';
+    if (base.length >= 2 && base.length <= 4 && LANDMARK_TAIL_RE.test(base)) {
+      var stem = base.slice(0, base.length - 1);
+      if (GENERIC_STEMS.indexOf(base) < 0 && GENERIC_STEMS.indexOf(stem) < 0 && !isCityName(base)) {
+        return base;
+      }
+    }
+    return '';
+  }
+
   function properNameOf(rawName) {
     if (!rawName || typeof rawName !== 'string') return '';
     var name = rawName.trim();
     if (!name) return '';
-
-    // 括号内容丢掉（「某某（旧址）」这类）
     name = name.replace(/[（(【\[].*?[）)】\]]/g, '').trim();
-    // 去掉「·」之后的分店名（连锁店名不当地名）
     name = name.split(/[·•]/)[0].trim();
 
-    // 关键：**只剥一个最长后缀**，且不再循环。
-    // 循环剥会把「南京幕府山」→ 幕府 → 幕（「府」也是后缀）这种越剥越短。
     var suffix = longestSuffixMatch(name, GENERIC_SUFFIXES);
     if (suffix) {
       var trimmed = name.slice(0, name.length - suffix.length);
-      // 剥完只剩 1 字（「紫峰」剥「峰」→「紫」）就不剥了，1 字不成采邑名
       if (trimmed.length >= 2) name = trimmed;
     }
 
-    // 只剥一个最长行政区前缀，且剥完必须还剩 >= 2 字
-    // 「玄武湖」剥掉「湖」剩「玄武」，再剥行政区就空了 —— 玄武是湖名本身，不能被剥
     var prefix = longestPrefixMatch(name, ADMIN_PREFIXES);
     if (prefix && name.length - prefix.length >= 2) {
       name = name.slice(prefix.length);
     }
 
-    // 去掉「-」「—」及之后
     name = name.split(/[-—–]/)[0].trim();
-
-    // 编号类（3号楼 / A座）没有采邑意味
     if (/^[0-9A-Za-z]/.test(name)) return '';
-
-    // 长度约束：2–4 字（1 字太泛）
     if (name.length < 2) return '';
     if (name.length > 4) name = name.slice(0, 2);
-
-    // 泛词黑名单
     if (GENERIC_STEMS.indexOf(name) >= 0) return '';
-
     return name;
   }
 
-  /** 是否已知城市名（城市名只用于王/公级，低阶不用，否则「上海伯」不成体统） */
   function isCityName(name) {
     return Object.prototype.hasOwnProperty.call(CITY_ALIASES, name);
   }
 
-  /** 封号叠字检查：夫子+子 = 夫子子 这种要避免 */
-  function awkwardJunction(fief, suffix) {
-    if (!fief || !suffix) return false;
-    return fief.charAt(fief.length - 1) === suffix.charAt(0);
-  }
-
-  /** 判断地点名/地址里属于哪个已知城市 */
   function cityOf(text) {
     if (!text) return '';
     for (var city in CITY_ALIASES) {
@@ -261,20 +245,17 @@
     return '';
   }
 
-  /** 城市 → 古称（没有古称返回空） */
   function ancientNameOf(cityName) {
     var list = CITY_ALIASES[cityName];
     return list && list.length ? list[0] : '';
   }
 
-  /** 省份 → 大区古称；也接受城市名（自动补省份） */
   function regionNameOf(pointsText) {
     var text = String(pointsText || '');
     for (var region in REGION_NAMES) {
       if (!Object.prototype.hasOwnProperty.call(REGION_NAMES, region)) continue;
       if (text.indexOf(region) >= 0) return REGION_NAMES[region];
     }
-    // 文本里没有省名时，尝试从城市名反推省份
     for (var city in CITY_PROVINCE) {
       if (!Object.prototype.hasOwnProperty.call(CITY_PROVINCE, city)) continue;
       if (text.indexOf(city) >= 0) {
@@ -285,9 +266,6 @@
     return '';
   }
 
-  /* ---------- 4. 封号装配 ---------- */
-
-  /** 爵位 key → 封号后缀（王/公/侯/伯/子/男/士） */
   var RANK_SUFFIX = {
     commoner: '',
     shi: '士',
@@ -300,29 +278,69 @@
   };
 
   /**
-   * 计算封号
-   * @param {Array<{lat:number,lon:number,name?:string,address?:string}>} points 疆域内的地点
-   * @param {{key:string,title:string}} rankInfo 爵位信息
-   * @param {{spanM:number, pointCount:number}} stats 疆域统计
-   * @returns {{ title:string, fief:string, rankTitle:string, basis:string, cities:string[] }}
-   *   title     完整封号（如「幕府侯」）；取不到地名时只有爵位（如「侯爵」）
-   *   fief      采邑名（如「幕府」）；空表示未冠名
-   *   rankTitle 爵位名（如「侯爵」）
-   *   basis     命名依据（给人看的说明）
+   * 领地封号与视觉形象计算：
+   * @returns {{
+   *   title: string,
+   *   fief: string,
+   *   rankTitle: string,
+   *   featureKey: string,
+   *   featureLabel: string,
+   *   crest: string,
+   *   motif: string,
+   *   visual: object,
+   *   basis: string,
+   *   cities: string[]
+   * }}
    */
   function fiefNameOf(points, rankInfo, stats) {
     var list = (points || []).filter(function (p) {
       return p && typeof p.lat === 'number' && typeof p.lon === 'number';
     });
+    var st = stats || {};
     var rankTitle = (rankInfo && rankInfo.title) || '白身';
     var rankKey = (rankInfo && rankInfo.key) || 'commoner';
-    var suffix = RANK_SUFFIX[rankKey] || '';
+    var featuresMap = T_MOD.TERRITORY_FEATURES || {
+      plain: { key: 'plain', label: '原野', crest: 'compass', motif: '测绘四象', color: '#3B4CE0', accentBg: '#EBEDF0' }
+    };
+    var feature = typeof T_MOD.classifyTerritoryFeature === 'function'
+      ? T_MOD.classifyTerritoryFeature(st, list)
+      : featuresMap.plain;
 
-    if (!list.length || !suffix) {
-      return { title: rankTitle, fief: '', rankTitle: rankTitle, basis: '还没有疆域，暂不封号', cities: [] };
+    var visual = {
+      featureKey: feature.key,
+      featureLabel: feature.label,
+      crest: feature.crest,
+      motif: feature.motif,
+      color: feature.color,
+      accentBg: feature.accentBg,
+      rankOrder: (rankInfo && typeof rankInfo.order === 'number') ? rankInfo.order : 0,
+      rankSeal: (rankInfo && rankInfo.seal) || '民'
+    };
+
+    if (rankKey === 'commoner' || !RANK_SUFFIX[rankKey] || st.hasTerritory === false) {
+      return {
+        title: '白身',
+        fief: '',
+        rankTitle: '白身',
+        featureKey: feature.key,
+        featureLabel: feature.label,
+        crest: feature.crest,
+        motif: feature.motif,
+        visual: {
+          featureKey: feature.key,
+          featureLabel: feature.label,
+          crest: feature.crest,
+          motif: feature.motif,
+          color: feature.color,
+          accentBg: feature.accentBg,
+          rankOrder: 0,
+          rankSeal: '民'
+        },
+        basis: '沿着步行轨迹走出一片闭合范围即可立封',
+        cities: []
+      };
     }
 
-    // 收集所有地名文本，识别涉及的城市
     var texts = list.map(function (p) {
       return [p.name || '', p.address || ''].join(' ');
     });
@@ -334,116 +352,80 @@
       cityTally[c] = (cityTally[c] || 0) + 1;
       if (cities.indexOf(c) < 0) cities.push(c);
     });
-    // 治所 = 地点最多的那座城（封号以治所为号，这是汉唐通例）
     var seat = '';
     var seatCount = -1;
     cities.forEach(function (c) {
       if (cityTally[c] > seatCount) { seat = c; seatCount = cityTally[c]; }
     });
 
-    // ---- 王 / 公：优先用城市古称或大区古称 ----
-    if (rankKey === 'wang' || rankKey === 'gong') {
-      if (cities.length === 1) {
-        var ancient = ancientNameOf(cities[0]);
-        if (ancient) {
-          return {
-            title: ancient + suffix,
-            fief: ancient,
-            rankTitle: rankTitle,
-            basis: cities[0] + ' 古称「' + ancient + '」',
-            cities: cities
-          };
-        }
-      } else if (cities.length > 1) {
+    // 收集沿途完整地标候选（玄武湖 / 紫金山 / 秦淮河）及精简专名
+    var landmarkCounts = {};
+    var landmarks = [];
+    list.forEach(function (p) {
+      var full = preserveLandmarkName(p.name);
+      var proper = full || properNameOf(p.name);
+      if (!proper || isCityName(proper)) return;
+      landmarkCounts[proper] = (landmarkCounts[proper] || 0) + 1;
+      landmarks.push({ label: proper, isFullLandmark: !!full, source: p.name });
+    });
+    landmarks.sort(function (a, b) {
+      if (landmarkCounts[b.label] !== landmarkCounts[a.label]) {
+        return landmarkCounts[b.label] - landmarkCounts[a.label];
+      }
+      if (a.isFullLandmark !== b.isFullLandmark) return a.isFullLandmark ? -1 : 1;
+      return b.label.length - a.label.length;
+    });
+    var topLandmark = landmarks.length ? landmarks[0] : null;
+
+    var chosenPrefix = '';
+    var basis = '';
+
+    // 高地海拔特征显著且无明确名山前缀，或无特定地标时，优先以地形特征命名（「高地-伯爵」）
+    var strongElevation = (st.elevationGainM >= 25) || (st.elevationSpanM >= 35) || (st.elevationMaxM >= 80);
+    if (strongElevation && (!topLandmark || !/(山|峰|岭)$/.test(topLandmark.label))) {
+      chosenPrefix = feature.label;
+      basis = '轨迹爬升 ' + (st.elevationGainM || st.elevationSpanM || 0) + 'm · ' + feature.label + '特征';
+    } else if (topLandmark && topLandmark.isFullLandmark) {
+      chosenPrefix = topLandmark.label;
+      basis = '轨迹合围地标「' + topLandmark.source + '」 · ' + feature.label + '特征';
+    } else if (rankKey === 'wang' || (rankKey === 'gong' && !topLandmark)) {
+      if (cities.length > 1) {
         var seatProvince = CITY_PROVINCE[seat] || '';
         var region = seatProvince && Object.prototype.hasOwnProperty.call(REGION_NAMES, seatProvince)
           ? REGION_NAMES[seatProvince]
           : '';
         if (region) {
-          return {
-            title: region + suffix,
-            fief: region,
-            rankTitle: rankTitle,
-            basis: '疆域跨 ' + cities.length + ' 城，以治所「' + seat + '」所在取大区古称「' + region + '」',
-            cities: cities
-          };
+          chosenPrefix = region;
+          basis = '跨 ' + cities.length + ' 城治所「' + seat + '」 · 大区「' + region + '」';
         }
       }
-      // 没有古称 → 用城市名本身
-      if (cities.length >= 1) {
-        return {
-          title: cities[0] + suffix,
-          fief: cities[0],
-          rankTitle: rankTitle,
-          basis: '以所在城市「' + cities[0] + '」为封',
-          cities: cities
-        };
+      if (!chosenPrefix && cities.length >= 1) {
+        var ancient = ancientNameOf(cities[0]);
+        chosenPrefix = ancient || cities[0];
+        basis = ancient ? (cities[0] + '古称「' + ancient + '」') : ('位于「' + cities[0] + '」');
       }
+    } else if (topLandmark) {
+      chosenPrefix = topLandmark.label;
+      basis = '取自合围地点「' + topLandmark.source + '」 · ' + feature.label + '特征';
     }
 
-    // ---- 侯 + 跨城：特例「关内侯」（历史真实爵位，表跨越关塞的大片封地）----
-    if (rankKey === 'hou' && cities.length > 1) {
-      var houProvince = CITY_PROVINCE[seat] || '';
-      var houRegion = houProvince && Object.prototype.hasOwnProperty.call(REGION_NAMES, houProvince)
-        ? REGION_NAMES[houProvince]
-        : '';
-      if (houRegion) {
-        return {
-          title: houRegion + suffix,
-          fief: houRegion,
-          rankTitle: rankTitle,
-          basis: '疆域跨 ' + cities.length + ' 城，以治所「' + seat + '」取大区古称「' + houRegion + '」',
-          cities: cities
-        };
-      }
-      return {
-        title: '关内侯',
-        fief: '关内',
-        rankTitle: rankTitle,
-        basis: '疆域跨 ' + cities.length + ' 城，依汉制「关内侯」泛封',
-        cities: cities
-      };
+    if (!chosenPrefix) {
+      chosenPrefix = feature.label;
+      basis = st.loopClosed
+        ? ('闭合步行环线 · ' + feature.label + '地貌')
+        : ('步行轨迹合围 · ' + feature.label + '地貌');
     }
 
-    // ---- 其余：从地点专名里选一个 ----
-    var candidates = [];
-    list.forEach(function (p) {
-      var proper = properNameOf(p.name);
-      if (!proper) return;
-      // 低阶爵位不用城市名做封邑（「上海伯」不如「紫峰伯」得体），王/公已在上面单独处理
-      if (isCityName(proper)) return;
-      // 与爵位后缀叠字（夫子+子 → 夫子子）跳过，换下一个候选
-      if (awkwardJunction(proper, suffix)) return;
-      candidates.push({ proper: proper, source: p.name });
-    });
-
-    if (!candidates.length) {
-      return {
-        title: rankTitle,
-        fief: '',
-        rankTitle: rankTitle,
-        basis: '领地内没有可用的地名，暂不冠名',
-        cities: cities
-      };
-    }
-
-    // 同名合并计数（出现次数多的更「有代表性」）
-    var tally = {};
-    candidates.forEach(function (c) {
-      tally[c.proper] = (tally[c.proper] || 0) + 1;
-    });
-    candidates.sort(function (a, b) {
-      if (tally[b.proper] !== tally[a.proper]) return tally[b.proper] - tally[a.proper];
-      // 同频次时取更长的（更具体）
-      return b.proper.length - a.proper.length;
-    });
-
-    var chosen = candidates[0];
     return {
-      title: chosen.proper + suffix,
-      fief: chosen.proper,
+      title: chosenPrefix + '-' + rankTitle,
+      fief: chosenPrefix,
       rankTitle: rankTitle,
-      basis: '取自「' + chosen.source + '」',
+      featureKey: feature.key,
+      featureLabel: feature.label,
+      crest: feature.crest,
+      motif: feature.motif,
+      visual: visual,
+      basis: basis,
       cities: cities
     };
   }
@@ -453,6 +435,7 @@
     REGION_NAMES: REGION_NAMES,
     RANK_SUFFIX: RANK_SUFFIX,
     properNameOf: properNameOf,
+    preserveLandmarkName: preserveLandmarkName,
     cityOf: cityOf,
     ancientNameOf: ancientNameOf,
     regionNameOf: regionNameOf,

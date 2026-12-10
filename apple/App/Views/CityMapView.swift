@@ -51,26 +51,29 @@ struct CityMapView: View {
         }
     }
 
-    /// 疆域：已开盒的真实地点凸包（docs/territory.md）
-    private var territoryStats: TerritoryStats {
-        TerritoryDataSource.stats(store: store)
+    /// 疆域：由真实行走轨迹包围的范围构成
+    private var trackStats: TrackTerritoryStats {
+        TerritoryDataSource.trackStats(store: store)
     }
 
     private var territoryHull: [GeoPoint] {
-        territoryStats.hullCoordinates
+        trackStats.hullCoordinates
     }
 
-    private var territoryRank: TerritoryRank {
-        TerritoryMath.rank(for: territoryStats.areaKm2, pointCount: territoryStats.pointCount).rank
+    private var rankInfo: TerritoryRankInfo {
+        TerritoryMath.rank(for: trackStats.areaKm2, pointCount: trackStats.pointCount)
+    }
+
+    private var fief: FiefInfo {
+        TerritoryMath.fiefNameFromTrack(
+            stats: trackStats,
+            rankInfo: rankInfo,
+            places: TerritoryDataSource.resolvedPlaces(store: store)
+        )
     }
 
     private var territoryColor: Color {
-        // 已形成凸包（>=3 点）但面积尚未达到「士」门槛时，白身默认色为灰色，
-        // 在地图底图上半透明填充不易辨识；此时使用品牌色做半透明填充与描边。
-        if territoryHull.count >= 3, territoryRank.key == "commoner" {
-            return WATheme.amber
-        }
-        return TerritoryStyle.color(for: territoryRank)
+        TerritoryStyle.color(hex: fief.feature.colorHex)
     }
 
     private var closedTerritoryHullCoordinates: [CLLocationCoordinate2D] {
@@ -128,16 +131,34 @@ struct CityMapView: View {
     // MARK: 统计
 
     private var statsCard: some View {
-        let cells = track.exploredCellCount
-        let area = Double(cells) * (WalkTrackStore.cellMeters * WalkTrackStore.cellMeters) / 1_000_000
+        let cells = trackStats.exploredCells > 0 ? trackStats.exploredCells : track.exploredCellCount
+        let areaDisplay = trackStats.hasTerritory
+            ? TerritoryMath.formatArea(trackStats.areaKm2)
+            : String(format: "%.2f km²", Double(cells) * (WalkTrackStore.cellMeters * WalkTrackStore.cellMeters) / 1_000_000)
         return WACard(padding: 16, background: WATheme.paper) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(store.profile.displayName)
-                        .font(.headline)
-                        .foregroundStyle(WATheme.ink)
+                HStack(alignment: .center, spacing: 10) {
+                    TerritoryCrestView(feature: fief.feature, rankOrder: fief.rankOrder, size: 38)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(store.profile.displayName)
+                                .font(.headline)
+                                .foregroundStyle(WATheme.ink)
+                            Text(fief.title)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(territoryColor)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(TerritoryStyle.color(hex: fief.feature.accentBgHex))
+                                .clipShape(Capsule())
+                        }
+                        Text(trackStats.hasTerritory ? "\(fief.feature.label) · \(fief.basis)" : "步行围出闭合范围即可封领地")
+                            .font(.caption)
+                            .foregroundStyle(WATheme.ink3)
+                            .lineLimit(1)
+                    }
                     Spacer(minLength: 0)
-                    Text("\(track.walkedDayCount) 天在路上")
+                    Text("\(track.walkedDayCount) 天")
                         .font(.footnote)
                         .foregroundStyle(WATheme.ink2)
                         .monospacedDigit()
@@ -146,7 +167,7 @@ struct CityMapView: View {
                 WAStatsRow(items: [
                     (WAFormat.decimal1(track.totalMeters / 1000), "走过公里"),
                     ("\(cells)", "探索街区"),
-                    (String(format: "%.1f", area), "平方公里")
+                    (areaDisplay, trackStats.hasTerritory ? "围合领地" : "探索方格")
                 ])
 
                 HStack(spacing: 6) {

@@ -669,6 +669,21 @@
     }
   ];
 
+  var SCOPES = [
+    { id: 'walk', title: '步行圈', sub: '15–60 分钟可达' },
+    { id: 'roam', title: '城市漫游', sub: '跨街区大步探索' }
+  ];
+
+  function currentMoment(date) {
+    var d = date || new Date();
+    var h = d.getHours();
+    if (h >= 5 && h < 10) return { id: 'morning', title: '清晨散步', sub: '天刚亮，街头人少' };
+    if (h >= 10 && h < 14) return { id: 'noon', title: '午间溜达', sub: '趁阳光走一段路' };
+    if (h >= 14 && h < 18) return { id: 'afternoon', title: '午后闲逛', sub: '光线变软，适合发现' };
+    if (h >= 18 && h < 22) return { id: 'evening', title: '傍晚夜游', sub: '灯亮起来的城市' };
+    return { id: 'night', title: '深夜漫行', sub: '城市只剩自己的脚步' };
+  }
+
   window.WA_DATA = {
     PLACES: PLACES,
     PLACE_MAP: PLACES.reduce(function (map, place) {
@@ -683,6 +698,8 @@
     MOODS: MOODS,
     DURATIONS: DURATIONS,
     AREAS: AREAS,
+    SCOPES: SCOPES,
+    currentMoment: currentMoment,
     AREA_MAP: AREAS.reduce(function (map, area) {
       map[area.id] = area;
       return map;

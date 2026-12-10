@@ -87,7 +87,7 @@ export class WalkTrackStore {
    * 追加一个轨迹点；间距太近会被忽略。返回是否真的记下了。
    * 跨天总是记（用来切分「这一天走过哪」）。
    */
-  append(point: GeoPoint, at: number): boolean {
+  append(point: GeoPoint, at: number, altitude?: number, accuracy?: number): boolean {
     if (!isFinite(point.latitude) || !isFinite(point.longitude)) return false;
     const last: WalkPoint | undefined = this.points.length === 0
       ? undefined
@@ -99,7 +99,18 @@ export class WalkTrackStore {
       const sameDay: boolean = startOfDay(last.time) === startOfDay(at);
       if (moved < MIN_SPACING_METERS && sameDay) return false;
     }
-    this.points.push({ latitude: point.latitude, longitude: point.longitude, time: at });
+    const nextPoint: WalkPoint = {
+      latitude: point.latitude,
+      longitude: point.longitude,
+      time: at
+    };
+    if (altitude !== undefined && isFinite(altitude)) {
+      nextPoint.altitude = altitude;
+    }
+    if (accuracy !== undefined && isFinite(accuracy)) {
+      nextPoint.accuracy = accuracy;
+    }
+    this.points.push(nextPoint);
     if (this.points.length > MAX_TRACK_POINTS) this.compress();
     this.persist();
     return true;
@@ -243,7 +254,12 @@ export class WalkTrackStore {
         if (typeof lat !== 'number' || typeof lon !== 'number') continue;
         if (typeof time !== 'number') continue;
         if (!isFinite(lat) || !isFinite(lon)) continue;
-        result.push({ latitude: lat, longitude: lon, time: time });
+        const point: WalkPoint = { latitude: lat, longitude: lon, time: time };
+        const alt: unknown = record['altitude'];
+        if (typeof alt === 'number' && isFinite(alt)) point.altitude = alt;
+        const acc: unknown = record['accuracy'];
+        if (typeof acc === 'number' && isFinite(acc)) point.accuracy = acc;
+        result.push(point);
       }
       return result;
     } catch (error) {

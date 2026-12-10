@@ -15,6 +15,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CARD_FOOTER_BRAND = exports.CARD_EMPTY_TERRITORY_TEXT = exports.CARD_TEXT_TERTIARY = exports.CARD_TEXT_SECONDARY = exports.CARD_TEXT_PRIMARY = exports.CARD_BG_BOTTOM = exports.CARD_BG_TOP = exports.FOOTER_Y = exports.STAT_ROW_Y = exports.MAP_PADDING = exports.MAP_SIZE = exports.MAP_TOP = exports.DESC_Y = exports.TITLE_Y = exports.SEAL_RADIUS = exports.SEAL_CENTER_Y = exports.SEAL_CENTER_X = exports.BAND_HEIGHT = exports.CARD_HEIGHT = exports.CARD_WIDTH = void 0;
 exports.fitHullToBox = fitHullToBox;
+exports.fitSegmentsToBox = fitSegmentsToBox;
 exports.formatCardDate = formatCardDate;
 exports.shareCardLayout = shareCardLayout;
 const territory_1 = require("./territory");
@@ -42,13 +43,13 @@ exports.MAP_PADDING = 24;
 exports.STAT_ROW_Y = exports.MAP_TOP + exports.MAP_SIZE + 40;
 /** 页脚基线 */
 exports.FOOTER_Y = exports.CARD_HEIGHT - 56;
-/** 卡片背景（淡蓝渐变，Web 同款两色） */
-exports.CARD_BG_TOP = '#F3F5FB';
-exports.CARD_BG_BOTTOM = '#E8ECFB';
-/** 文字色（卡内固定浅色背景，所以用自己的深灰而不是页面 ink） */
-exports.CARD_TEXT_PRIMARY = '#111827';
-exports.CARD_TEXT_SECONDARY = '#6B7280';
-exports.CARD_TEXT_TERTIARY = '#9CA3AF';
+/** 卡片背景（v5 静测绘浅灰纸底 + 纯白画纸） */
+exports.CARD_BG_TOP = '#F2F3F5';
+exports.CARD_BG_BOTTOM = '#FFFFFF';
+/** 文字色（卡内固定浅色背景，v5 炭黑墨色） */
+exports.CARD_TEXT_PRIMARY = '#14161A';
+exports.CARD_TEXT_SECONDARY = '#5C626B';
+exports.CARD_TEXT_TERTIARY = '#8E94A0';
 /**
  * 把平面米坐标的凸包「装进」一个方框，并翻转 Y 轴。
  *
@@ -91,6 +92,47 @@ function fitHullToBox(hull, boxX, boxY, boxW, boxH) {
     }
     return out;
 }
+/** 按 hull 同一坐标系把轨迹分段映射进分享卡图形方框 */
+function fitSegmentsToBox(segments, hull, boxX, boxY, boxW, boxH) {
+    if (segments.length === 0 || hull.length < 3 || boxW <= 0 || boxH <= 0)
+        return [];
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < hull.length; i += 1) {
+        if (hull[i].x < minX)
+            minX = hull[i].x;
+        if (hull[i].x > maxX)
+            maxX = hull[i].x;
+        if (hull[i].y < minY)
+            minY = hull[i].y;
+        if (hull[i].y > maxY)
+            maxY = hull[i].y;
+    }
+    const spanX = Math.max(1, maxX - minX);
+    const spanY = Math.max(1, maxY - minY);
+    const scale = Math.min(boxW / spanX, boxH / spanY);
+    const centerX = boxX + boxW / 2;
+    const centerY = boxY + boxH / 2;
+    const hullCenterX = (minX + maxX) / 2;
+    const hullCenterY = (minY + maxY) / 2;
+    const out = [];
+    for (let s = 0; s < segments.length; s += 1) {
+        const seg = segments[s];
+        if (seg.length < 2)
+            continue;
+        const mapped = [];
+        for (let i = 0; i < seg.length; i += 1) {
+            mapped.push({
+                x: centerX + (seg[i].x - hullCenterX) * scale,
+                y: centerY - (seg[i].y - hullCenterY) * scale
+            });
+        }
+        out.push(mapped);
+    }
+    return out;
+}
 /** 无疆域时卡片上写什么（与 Web `再开 3 个盲盒即可围出疆域` 同义） */
 exports.CARD_EMPTY_TERRITORY_TEXT = '再开 3 个盲盒即可围出疆域';
 /** 页脚品牌名（与 docs「步谜 StepRiddle」一致；本工程品牌已改为 步迷 Walkaholic） */
@@ -111,9 +153,18 @@ function formatCardDate(timestampMs) {
  * @param rankResult 爵位 + 进度
  * @param nowMs 当前时间（页脚日期）
  */
-function shareCardLayout(stats, rankResult, nowMs) {
+function shareCardLayout(stats, rankResult, nowMs, fief, trackSegmentsFlat) {
     const rank = rankResult.rank;
-    const polygon = fitHullToBox(stats.hull, exports.CARD_WIDTH / 2 - exports.MAP_SIZE / 2 + exports.MAP_PADDING, exports.MAP_TOP + exports.MAP_PADDING, exports.MAP_SIZE - exports.MAP_PADDING * 2, exports.MAP_SIZE - exports.MAP_PADDING * 2);
+    const boxX = exports.CARD_WIDTH / 2 - exports.MAP_SIZE / 2 + exports.MAP_PADDING;
+    const boxY = exports.MAP_TOP + exports.MAP_PADDING;
+    const boxSize = exports.MAP_SIZE - exports.MAP_PADDING * 2;
+    const polygon = fitHullToBox(stats.hull, boxX, boxY, boxSize, boxSize);
+    const mappedSegments = trackSegmentsFlat !== undefined
+        ? fitSegmentsToBox(trackSegmentsFlat, stats.hull, boxX, boxY, boxSize, boxSize)
+        : [];
+    const accentColor = fief !== undefined && fief.fief.length > 0
+        ? fief.visual.color
+        : rank.color;
     const stats3 = [
         {
             value: (0, territory_1.formatTerritoryArea)(stats.areaKm2),
@@ -140,14 +191,14 @@ function shareCardLayout(stats, rankResult, nowMs) {
     const layout = {
         width: exports.CARD_WIDTH,
         height: exports.CARD_HEIGHT,
-        color: rank.color,
+        color: accentColor,
         seal: rank.seal,
         sealX: exports.SEAL_CENTER_X,
         sealY: exports.SEAL_CENTER_Y,
         sealRadius: exports.SEAL_RADIUS,
-        title: rank.title,
+        title: fief !== undefined && fief.title.length > 0 ? fief.title : rank.title,
         titleY: exports.TITLE_Y,
-        desc: rank.desc,
+        desc: fief !== undefined && fief.fief.length > 0 ? fief.basis : rank.desc,
         descY: exports.DESC_Y,
         polygon: polygon,
         emptyTerritoryText: exports.CARD_EMPTY_TERRITORY_TEXT,
@@ -156,5 +207,17 @@ function shareCardLayout(stats, rankResult, nowMs) {
         footer: exports.CARD_FOOTER_BRAND + ' · ' + formatCardDate(nowMs),
         footerY: exports.FOOTER_Y
     };
+    if (fief !== undefined) {
+        layout.crest = fief.crest;
+        layout.motif = fief.motif;
+        layout.featureLabel = fief.featureLabel;
+        layout.featureColor = fief.visual.color;
+        layout.featureBg = fief.visual.accentBg;
+        layout.rankOrder = fief.visual.rankOrder;
+        layout.basis = fief.basis;
+    }
+    if (mappedSegments.length > 0) {
+        layout.trackSegments = mappedSegments;
+    }
     return layout;
 }

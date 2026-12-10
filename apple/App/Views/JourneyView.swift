@@ -67,6 +67,7 @@ struct JourneyView: View {
     @State private var locatingIssue: String?
 
     @State private var showReveal = false
+    @State private var showBurySurprise = false
     @State private var revealAutoCheckIn = false
     @State private var showArrivalDialog = false
     @State private var arrivalDialogSessionID: String?
@@ -1242,14 +1243,29 @@ struct JourneyView: View {
                 .disabled(isPaused)
                 .opacity(isPaused ? 0.55 : 1)
 
-                Button(action: retryLocating) {
-                    Text("位置没动？重新获取定位")
-                        .font(WATheme.caption(12))
-                        .foregroundStyle(WATheme.ink3)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                HStack(spacing: 12) {
+                    if !isDriveSegment {
+                        Button {
+                            showBurySurprise = true
+                            WAHaptics.light()
+                        } label: {
+                            Label("顺路埋一个", systemImage: "sparkles")
+                                .font(WATheme.caption(12))
+                                .foregroundStyle(WATheme.amberDeep)
+                                .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Button(action: retryLocating) {
+                        Text("位置没动？重新获取定位")
+                            .font(WATheme.caption(12))
+                            .foregroundStyle(WATheme.ink3)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
 
             case .waiting:
                 // 还在等第一个定位点：先别让用户按「模拟步行」，给出明确等待态
@@ -1274,8 +1290,34 @@ struct JourneyView: View {
                 .disabled(isPaused)
                 .opacity(isPaused ? 0.55 : 1)
 
-                WASecondaryButton(title: "我到了", height: 44, action: arriveNow)
+                HStack(spacing: 8) {
+                    WASecondaryButton(title: "我到了", height: 44, action: arriveNow)
+                    if !isDriveSegment {
+                        Button {
+                            showBurySurprise = true
+                            WAHaptics.light()
+                        } label: {
+                            Label("顺路埋", systemImage: "sparkles")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(WATheme.amberDeep)
+                                .padding(.horizontal, 14)
+                                .frame(height: 44)
+                                .background(WATheme.paper)
+                                .clipShape(Capsule())
+                                .overlay {
+                                    Capsule().strokeBorder(WATheme.line, lineWidth: 1)
+                                }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
+        }
+        .fullScreenCover(isPresented: $showBurySurprise) {
+            BurySurpriseView(
+                store: store,
+                onClose: { showBurySurprise = false }
+            )
         }
     }
 
@@ -1617,7 +1659,12 @@ struct JourneyView: View {
             store.lastKnownOrigin = origin
             // 个人城市地图的轨迹：只在步行段记（开车段记进去，城市地图就成了行车记录）
             if !isDriveSegment {
-                WalkTrackStore.shared.append(origin, at: reading.timestamp)
+                WalkTrackStore.shared.append(
+                    origin,
+                    at: reading.timestamp,
+                    altitude: reading.altitude,
+                    accuracy: reading.horizontalAccuracy
+                )
             }
             // 轨迹：只在移动超过 8 米时记录，避免 GPS 抖动画出毛线团
             if let last = walkedTrail.last {

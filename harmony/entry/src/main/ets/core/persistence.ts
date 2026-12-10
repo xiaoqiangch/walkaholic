@@ -68,6 +68,10 @@ export interface StoreExtras {
   currentCard?: PlaceCard;
   /** 抽盒范围：走路去 / 远程漫游（用户选了漫游，下次打开不该又变回步行） */
   selectedScope: ExploreScope;
+  /** 同频码轮换盐值（点「换一个」递增） */
+  togetherCodeSalt?: number;
+  /** 加入的好友同频码 */
+  joinedTogetherCode?: string;
 }
 
 /** 读取结果：契约 Profile + 运行时 extras */
@@ -461,6 +465,14 @@ function decodeExtras(record: Record<string, unknown>): StoreExtras {
   if (typeof revealSerial === 'string') extras.revealSerial = revealSerial;
   const currentCard: PlaceCard | undefined = decodeCard(extrasRecord['currentCard']);
   if (currentCard !== undefined) extras.currentCard = currentCard;
+  const togetherCodeSalt: unknown = extrasRecord['togetherCodeSalt'];
+  if (typeof togetherCodeSalt === 'number' && isFinite(togetherCodeSalt)) {
+    extras.togetherCodeSalt = togetherCodeSalt;
+  }
+  const joinedTogetherCode: unknown = extrasRecord['joinedTogetherCode'];
+  if (typeof joinedTogetherCode === 'string' && joinedTogetherCode.length > 0) {
+    extras.joinedTogetherCode = joinedTogetherCode;
+  }
   return extras;
 }
 
@@ -503,6 +515,10 @@ function serializableExtras(extras: StoreExtras): StoreExtras {
   if (extras.currentPlace !== undefined) copy.currentPlace = extras.currentPlace;
   if (extras.revealSerial !== undefined) copy.revealSerial = extras.revealSerial;
   if (extras.currentCard !== undefined) copy.currentCard = extras.currentCard;
+  if (extras.togetherCodeSalt !== undefined) copy.togetherCodeSalt = extras.togetherCodeSalt;
+  if (extras.joinedTogetherCode !== undefined && extras.joinedTogetherCode.length > 0) {
+    copy.joinedTogetherCode = extras.joinedTogetherCode;
+  }
   return copy;
 }
 

@@ -49,7 +49,7 @@ class WalkTrackStore {
      * 追加一个轨迹点；间距太近会被忽略。返回是否真的记下了。
      * 跨天总是记（用来切分「这一天走过哪」）。
      */
-    append(point, at) {
+    append(point, at, altitude, accuracy) {
         if (!isFinite(point.latitude) || !isFinite(point.longitude))
             return false;
         const last = this.points.length === 0
@@ -61,7 +61,18 @@ class WalkTrackStore {
             if (moved < exports.MIN_SPACING_METERS && sameDay)
                 return false;
         }
-        this.points.push({ latitude: point.latitude, longitude: point.longitude, time: at });
+        const nextPoint = {
+            latitude: point.latitude,
+            longitude: point.longitude,
+            time: at
+        };
+        if (altitude !== undefined && isFinite(altitude)) {
+            nextPoint.altitude = altitude;
+        }
+        if (accuracy !== undefined && isFinite(accuracy)) {
+            nextPoint.accuracy = accuracy;
+        }
+        this.points.push(nextPoint);
         if (this.points.length > exports.MAX_TRACK_POINTS)
             this.compress();
         this.persist();
@@ -207,7 +218,14 @@ class WalkTrackStore {
                     continue;
                 if (!isFinite(lat) || !isFinite(lon))
                     continue;
-                result.push({ latitude: lat, longitude: lon, time: time });
+                const point = { latitude: lat, longitude: lon, time: time };
+                const alt = record['altitude'];
+                if (typeof alt === 'number' && isFinite(alt))
+                    point.altitude = alt;
+                const acc = record['accuracy'];
+                if (typeof acc === 'number' && isFinite(acc))
+                    point.accuracy = acc;
+                result.push(point);
             }
             return result;
         }
