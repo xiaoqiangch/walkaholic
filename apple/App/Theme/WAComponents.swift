@@ -167,9 +167,13 @@ struct WASectionHeader: View {
 // MARK: - 按钮
 
 struct WAPressEffectStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .opacity(configuration.isPressed ? 0.55 : 1)
+            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.975 : 1)
+            .opacity(configuration.isPressed ? (reduceMotion ? 0.65 : 0.86) : 1)
+            .animation(WAAnimation.quick, value: configuration.isPressed)
     }
 }
 
@@ -391,13 +395,18 @@ struct WARarityBadge: View {
     let rarity: Rarity
 
     var body: some View {
+        let color = WATheme.rarityColor(rarity)
         Text(rarity.label)
             .font(.caption2.weight(.medium))
-            .foregroundStyle(WATheme.rarityColor(rarity))
+            .foregroundStyle(color)
             .padding(.horizontal, 6)
             .frame(height: 19)
             .background(WATheme.raritySoft(rarity))
             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(color.opacity(0.28), lineWidth: 1)
+            }
     }
 }
 
@@ -676,6 +685,7 @@ struct WAToastView: View {
             } else {
                 Image(systemName: toast.icon)
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(toast.isAmber ? .white : (toast.tint == WATheme.amberDeep ? WATheme.amberSoft : toast.tint))
             }
 
             Text(toast.text)
@@ -685,10 +695,18 @@ struct WAToastView: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(WATheme.amber)
+        .padding(.vertical, 11)
+        .background(toast.isAmber ? WATheme.amber : WATheme.ink)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.white.opacity(toast.isAmber ? 0.24 : 0.08), lineWidth: 1)
+        }
         .shadow(color: Color.black.opacity(0.18), radius: 12, x: 0, y: 6)
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .onTapGesture {
+            onDismiss?()
+        }
         .onAppear {
             guard let onDismiss else { return }
             waAfter(2.4) {

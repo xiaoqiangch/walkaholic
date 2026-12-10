@@ -511,6 +511,14 @@ struct RevealView: View {
             Button {
                 guard !isCollecting else { return }
                 taskDone.toggle()
+                if let place, hasCollected {
+                    _ = store.setCardTaskDone(placeID: place.id, done: taskDone)
+                    appendToast(WAToast(
+                        text: taskDone ? "小任务已完成 · 本周惊喜值 +5" : "已取消任务打卡",
+                        icon: taskDone ? "checkmark.circle.fill" : "arrow.uturn.backward.circle",
+                        tint: taskDone ? WATheme.teal : WATheme.ink3
+                    ))
+                }
                 WAHaptics.light()
             } label: {
                 Text(taskDone ? "已完成" : "完成后点一下")
@@ -671,7 +679,12 @@ struct RevealView: View {
     }
 
     private func loadExistingCheckInPhoto() {
-        guard let place, checkInImage == nil else { return }
+        guard let place else { return }
+        if let existingCard = store.card(for: place.id) {
+            taskDone = existingCard.taskDone
+            hasCollected = true
+        }
+        guard checkInImage == nil else { return }
         guard let photo = store.cardPhoto(for: place.id) else { return }
         checkInPhotoName = photo.local
         checkInRemotePath = photo.remote
@@ -880,7 +893,7 @@ struct RevealView: View {
             return
         }
 
-        guard let result = store.collect() else {
+        guard let result = store.collect(taskDone: taskDone) else {
             appendToast(WAToast(text: "这张卡已经在图鉴里了。", icon: "checkmark.seal"))
             return
         }

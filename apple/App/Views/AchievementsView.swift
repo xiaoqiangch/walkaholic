@@ -32,8 +32,13 @@ struct AchievementsView: View {
             Text(achievement.icon)
                 .font(.title3)
                 .frame(width: 36, height: 36)
-                .background(Color(.secondarySystemFill))
+                .background(achievement.isUnlocked ? WATheme.amberSoft : Color(.secondarySystemFill))
                 .clipShape(Circle())
+                .overlay {
+                    if achievement.isUnlocked {
+                        Circle().strokeBorder(WATheme.amber.opacity(0.35), lineWidth: 1)
+                    }
+                }
                 .saturation(achievement.isUnlocked ? 1 : 0)
                 .opacity(achievement.isUnlocked ? 1 : 0.5)
 

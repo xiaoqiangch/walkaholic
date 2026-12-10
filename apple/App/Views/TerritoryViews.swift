@@ -18,10 +18,13 @@ struct TerritoryCardView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 ZStack {
-                    Circle().fill(WATheme.sunken)
+                    Circle()
+                        .fill(stats.hasTerritory ? color.opacity(0.14) : WATheme.sunken)
+                    Circle()
+                        .strokeBorder(stats.hasTerritory ? color.opacity(0.45) : WATheme.line, lineWidth: 1)
                     Text(info.rank.seal)
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(WATheme.ink)
+                        .foregroundStyle(stats.hasTerritory ? color : WATheme.ink)
                 }
                 .frame(width: 48, height: 48)
                 .accessibilityLabel("\(info.rank.title)印章")
@@ -55,7 +58,7 @@ struct TerritoryCardView: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(WATheme.sunken)
                         Capsule()
-                            .fill(WATheme.ink)
+                            .fill(color)
                             .frame(width: max(4, geo.size.width * info.progress))
                     }
                 }

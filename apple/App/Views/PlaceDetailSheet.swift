@@ -12,6 +12,8 @@ struct PlaceDetailSheet: View {
     let place: Place
     var onStartQuest: (() -> Void)? = nil
 
+    @State private var toast: WAToast?
+
     var body: some View {
         List {
             Section {
@@ -39,23 +41,59 @@ struct PlaceDetailSheet: View {
             }
 
             Section("为什么是这里") {
-                Text(place.why)
-                    .font(.body)
-                    .foregroundStyle(WATheme.ink)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(place.why)
+                        .font(.body)
+                        .foregroundStyle(WATheme.ink)
+                    if let summary = AdminPOIService.shared.info(for: place)?.summary {
+                        Text(summary)
+                            .font(.footnote)
+                            .foregroundStyle(WATheme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
 
             Section("小任务") {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: store.card(for: place.id)?.taskDone == true ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(store.card(for: place.id)?.taskDone == true ? WATheme.teal : WATheme.ink3)
-                    VStack(alignment: .leading, spacing: 4) {
+                if let card = store.card(for: place.id) {
+                    Button {
+                        let next = !card.taskDone
+                        if store.setCardTaskDone(placeID: place.id, done: next) {
+                            WAHaptics.light()
+                            withAnimation(WAAnimation.regular) {
+                                toast = WAToast(
+                                    text: next ? "小任务已完成 · 本周惊喜值 +5" : "已取消小任务打卡",
+                                    icon: next ? "checkmark.circle.fill" : "arrow.uturn.backward.circle",
+                                    tint: next ? WATheme.teal : WATheme.ink3
+                                )
+                            }
+                        }
+                    } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: card.taskDone ? "checkmark.circle.fill" : "circle")
+                                .font(.title3)
+                                .foregroundStyle(card.taskDone ? WATheme.teal : WATheme.ink3)
+                                .padding(.top, 1)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(place.task)
+                                    .font(.body)
+                                    .foregroundStyle(WATheme.ink)
+                                    .multilineTextAlignment(.leading)
+                                Text(card.taskDone ? "已完成 · 点一下可取消" : "还没打卡 · 点一下完成任务")
+                                    .font(.footnote)
+                                    .foregroundStyle(card.taskDone ? WATheme.teal : WATheme.ink2)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "circle")
+                            .foregroundStyle(WATheme.ink3)
                         Text(place.task)
                             .font(.body)
-                        if let card = store.card(for: place.id) {
-                            Text(card.taskDone ? "已完成" : "还没打卡 · 下次再去补上")
-                                .font(.footnote)
-                                .foregroundStyle(WATheme.ink2)
-                        }
                     }
                 }
             }
@@ -92,6 +130,7 @@ struct PlaceDetailSheet: View {
         }
         .listStyle(.insetGrouped)
         .background(WATheme.cream)
+        .waToast($toast)
     }
 
     /// 到达实拍：本地优先（离线也有），否则从账号拉（换机后仍能看到）

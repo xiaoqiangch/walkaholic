@@ -16,20 +16,7 @@ struct HomeView: View {
     var onOpenJourney: () -> Void
     var onOpenCards: () -> Void
 
-    private struct Friend: Identifiable {
-        let id: String
-        let name: String
-        /// 用首字作头像，不用 emoji（emoji 头像在不同机型上字重不一致，且显得随手）
-        let initial: String
-        let isOnline: Bool
-    }
-
-    private let friends: [Friend] = [
-        Friend(id: "f1", name: "小满", initial: "满", isOnline: false),
-        Friend(id: "f2", name: "阿岛", initial: "岛", isOnline: false),
-        Friend(id: "f3", name: "77", initial: "7", isOnline: true),
-        Friend(id: "f4", name: "老陈", initial: "陈", isOnline: false)
-    ]
+    @State private var detailPlace: Place?
 
     var body: some View {
         ScrollView {
@@ -45,7 +32,6 @@ struct HomeView: View {
                             }
                             VStack(alignment: .leading, spacing: 0) {
                                 statsRow.padding(.top, 4)
-                                friendsRow.padding(.top, 24)
                                 SurpriseHubCard(store: store).padding(.top, 24)
                             }
                         }
@@ -56,7 +42,6 @@ struct HomeView: View {
                         hero
                         blindBoxCard
                         statsRow.padding(.top, 24)
-                        friendsRow.padding(.top, 24)
                         lastSurpriseSection.padding(.top, 24)
                         // 惊喜社区入口（埋惊喜 / 寻惊喜）。详情见 docs/surprise-exchange.md
                         SurpriseHubCard(store: store).padding(.top, 24)
@@ -72,6 +57,35 @@ struct HomeView: View {
         .background(WAPaperBackground())
         .toolbar(.hidden, for: .navigationBar)
         .waTypeBounds()
+        .sheet(item: $detailPlace) { place in
+            NavigationStack {
+                PlaceDetailSheet(
+                    store: store,
+                    place: place,
+                    onStartQuest: place.coordinate != nil ? {
+                        guard let origin = store.lastKnownOrigin else {
+                            detailPlace = nil
+                            waAfter(0.35) { onOpenSetup() }
+                            return
+                        }
+                        if store.startQuest(to: place, origin: origin) {
+                            store.rememberPlace(place)
+                            detailPlace = nil
+                            waAfter(0.35) { onOpenJourney() }
+                        }
+                    } : nil
+                )
+                .navigationTitle(place.name)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { detailPlace = nil }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
         .onAppear {
             let env = ProcessInfo.processInfo.environment
             if env["WA_PREVIEW"] == "setup" {
@@ -211,7 +225,7 @@ struct HomeView: View {
     /// 这里放「4 个方向」，对应罗盘的四向探索，信息不重复。
     private var readoutItems: [(String, String?, String)] {
         if store.selectedScope == .roam {
-            return [("10–45", "km", "环带"), ("?", nil, "目的地")]
+            return [("5–15", "km", "环带"), ("?", nil, "目的地")]
         }
         return [
             (WAFormat.distanceKilometers(store.selectedDuration.radiusMeters).replacingOccurrences(of: " km", with: ""),
@@ -219,15 +233,6 @@ struct HomeView: View {
             ("4", nil, "方向"),
             ("?", nil, "目的地")
         ]
-    }
-
-    private var scopeCaption: String {
-        switch store.selectedScope {
-        case .walk:
-            return "预计 \(store.selectedDuration.rawValue) 分钟 · \(WAFormat.distanceKilometers(store.selectedDuration.radiusMeters)) 内"
-        case .roam:
-            return "5–15 公里 · 先开车再走"
-        }
     }
 
     /// 卡内右上角：正在走的盲盒
@@ -257,94 +262,93 @@ struct HomeView: View {
         ])
     }
 
-    // MARK: 好友在走
-
-    private var friendsRow: some View {
-        HStack(alignment: .center, spacing: 14) {
-            HStack(spacing: -7) {
-                ForEach(friends) { friend in
-                    friendAvatar(friend)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text("3 个朋友")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(WATheme.ink)
-                Text("今晚也在散步")
-                    .font(.system(size: 12))
-                    .foregroundStyle(WATheme.ink3)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-
-            Spacer(minLength: 0)
-        }
-    }
-
-    private func friendAvatar(_ friend: Friend) -> some View {
-        ZStack(alignment: .bottomTrailing) {
-            Text(friend.initial)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(WATheme.ink2)
-                .frame(width: 34, height: 34)
-                .background(WATheme.sunken)
-                .clipShape(Circle())
-                .overlay(Circle().strokeBorder(WATheme.canvas, lineWidth: 2))
-
-            if friend.isOnline {
-                Circle()
-                    .fill(WATheme.teal)
-                    .frame(width: 8, height: 8)
-                    .overlay(Circle().stroke(WATheme.canvas, lineWidth: 2))
-            }
-        }
-        .accessibilityLabel(friend.name)
-    }
-
-    // MARK: 上一次的惊喜 / 第一盒还没开
+    // MARK: 最近探索 / 第一盒还没开
 
     @ViewBuilder
     private var lastSurpriseSection: some View {
-        if let place = lastCollectedPlace, let card = store.card(for: place.id) {
-            Button(action: onOpenCards) {
-                HStack(spacing: 12) {
-                    Text(place.emoji)
-                        .font(.system(size: 20))
-                        .frame(width: 44, height: 56)
-                        .background(WATheme.sunken)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        let entries = recentEntries
+        if let latest = entries.first {
+            VStack(alignment: .leading, spacing: 10) {
+                WASectionHeader(
+                    title: "最近探索",
+                    trailingTitle: recentWeekCount > 0 ? "近 7 天 +\(recentWeekCount) · 图鉴" : "去图鉴",
+                    action: onOpenCards
+                )
 
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("上一次的惊喜")
-                            .font(.system(size: 11, weight: .medium))
-                            .tracking(0.2)
-                            .foregroundStyle(WATheme.ink3)
-                        Text(place.name)
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(WATheme.ink)
-                            .lineLimit(1)
-                        Text("上一次 · \(WAFormat.dayPhrase(since: card.collectedAt))")
-                            .font(.system(size: 12))
+                Button {
+                    detailPlace = latest.place
+                    WAHaptics.light()
+                } label: {
+                    HStack(spacing: 12) {
+                        recentThumb(card: latest.card, place: latest.place, width: 44, height: 54)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("最近一张")
+                                .font(.system(size: 11, weight: .medium))
+                                .tracking(0.2)
+                                .foregroundStyle(WATheme.ink3)
+                            Text(latest.place.name)
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(WATheme.ink)
+                                .lineLimit(1)
+                            Text("\(WAFormat.areaName(latest.place.area)) · \(WAFormat.dayPhrase(since: latest.card.collectedAt))")
+                                .font(.system(size: 12))
+                                .foregroundStyle(WATheme.ink3)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        WARarityBadge(rarity: latest.place.rarity)
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(WATheme.ink3)
                     }
-
-                    Spacer(minLength: 0)
-
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(WATheme.ink3)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(WATheme.paper)
+                    .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
+                            .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+                    }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background(WATheme.paper)
-                .clipShape(RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
-                        .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+                .buttonStyle(WAPressEffectStyle())
+                .accessibilityLabel("查看最近探索：\(latest.place.name)")
+
+                if entries.count > 1 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(entries.dropFirst(), id: \.place.id) { entry in
+                                Button {
+                                    detailPlace = entry.place
+                                    WAHaptics.light()
+                                } label: {
+                                    HStack(spacing: 7) {
+                                        recentThumb(card: entry.card, place: entry.place, width: 28, height: 28)
+                                        Text(entry.place.name)
+                                            .font(.system(size: 12.5, weight: .medium))
+                                            .foregroundStyle(WATheme.ink)
+                                            .lineLimit(1)
+                                            .frame(maxWidth: 96, alignment: .leading)
+                                        WARarityDot(rarity: entry.place.rarity, size: 6)
+                                    }
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 7)
+                                    .background(WATheme.paper)
+                                    .clipShape(RoundedRectangle(cornerRadius: WATheme.controlRadius, style: .continuous))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: WATheme.controlRadius, style: .continuous)
+                                            .strokeBorder(WATheme.line, lineWidth: WATheme.borderWidth)
+                                    }
+                                }
+                                .buttonStyle(WAPressEffectStyle())
+                            }
+                        }
+                    }
+                    .scrollClipDisabled()
                 }
             }
-            .buttonStyle(WAPressEffectStyle())
-            .accessibilityLabel("去图鉴看上一次的惊喜")
         } else {
             HStack(spacing: 12) {
                 Image(systemName: "shippingbox")
@@ -374,14 +378,42 @@ struct HomeView: View {
         }
     }
 
+    @ViewBuilder
+    private func recentThumb(card: PlaceCard, place: Place, width: CGFloat, height: CGFloat) -> some View {
+        let corner: CGFloat = width <= 32 ? 8 : 12
+        if let photoName = card.photoName, let uiImage = PhotoLibraryService.load(named: photoName) {
+            Image(uiImage: uiImage)
+                .resizable()
+                .scaledToFill()
+                .frame(width: width, height: height)
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+        } else {
+            Text(place.emoji)
+                .font(.system(size: width <= 32 ? 14 : 20))
+                .frame(width: width, height: height)
+                .background(WATheme.sunken)
+                .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+        }
+    }
+
     // MARK: 数据
 
-    private var lastCollectedPlace: Place? {
-        let cards = store.profile.cards
-        guard let card = cards.max(by: { $0.collectedAt < $1.collectedAt }) else {
-            return nil
+    private var recentEntries: [(card: PlaceCard, place: Place)] {
+        let sorted = store.profile.cards.sorted { $0.collectedAt > $1.collectedAt }
+        var out: [(PlaceCard, Place)] = []
+        for card in sorted.prefix(12) {
+            if let place = PlaceDirectory.shared.place(id: card.placeID)
+                ?? AdminPOIService.shared.place(for: card.placeID) {
+                out.append((card, place))
+            }
+            if out.count >= 6 { break }
         }
-        return PlaceDirectory.shared.place(id: card.placeID)
-            ?? AdminPOIService.shared.place(for: card.placeID)
+        return out
+    }
+
+    private var recentWeekCount: Int {
+        let cutoff = Date().addingTimeInterval(-7 * 86_400)
+        return store.profile.cards.filter { $0.collectedAt >= cutoff }.count
     }
 }

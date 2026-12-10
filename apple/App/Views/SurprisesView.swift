@@ -81,10 +81,30 @@ struct SurpriseHubCard: View {
                                 : "查看我埋的和我找到的惊喜")
 
             if let receipt = store.latestUnreadReceipt {
-                Text("\(receipt.finderName) 找到了你埋在\(receipt.areaLabel.isEmpty ? "那儿的" : "「\(receipt.areaLabel)」的")照片")
-                    .font(.system(size: 12))
-                    .foregroundStyle(WATheme.ember)
-                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    destination = .mine
+                    WAHaptics.light()
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("\(receipt.finderName) 找到了你埋在\(receipt.areaLabel.isEmpty ? "那儿的" : "「\(receipt.areaLabel)」的")照片")
+                            .font(.system(size: 12))
+                            .foregroundStyle(WATheme.ember)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        Text("查看")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(WATheme.ember)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(WATheme.ember)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(WATheme.ember.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(WAPressEffectStyle())
             }
         }
         .padding(18)

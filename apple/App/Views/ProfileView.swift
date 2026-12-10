@@ -15,6 +15,7 @@ struct ProfileView: View {
     @State private var showClearConfirm = false
     @State private var showAccount = false
     @State private var showCityMap = false
+    @State private var showSurprises = false
     @State private var showTerritoryShare = false
     @State private var account = AccountService.shared
     /// 仅用于截图/演示：`SIMCTL_CHILD_WA_PREVIEW=achievements` 直达成就页
@@ -34,7 +35,7 @@ struct ProfileView: View {
                     .listRowBackground(Color.clear)
             }
 
-            Section("我的城市") {
+            Section("探索记录") {
                 NavigationLink {
                     CityMapView(store: store)
                 } label: {
@@ -53,6 +54,39 @@ struct ProfileView: View {
                         }
                     }
                 }
+
+                Button {
+                    showSurprises = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "sparkles")
+                            .font(.body)
+                            .foregroundStyle(WATheme.amber)
+                            .frame(width: 26)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("我的惊喜")
+                                .foregroundStyle(WATheme.ink)
+                            Text("我埋了 \(store.mySurprises.count) · 找到 \(store.profile.surprisesSeeked)")
+                                .font(.caption)
+                                .foregroundStyle(WATheme.ink2)
+                                .monospacedDigit()
+                        }
+
+                        Spacer(minLength: 0)
+
+                        if store.unreadReceiptCount > 0 {
+                            Circle()
+                                .fill(WATheme.ember)
+                                .frame(width: 7, height: 7)
+                        }
+
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(WATheme.ink3)
+                    }
+                }
+                .buttonStyle(.plain)
             }
 
             Section("成就") {
@@ -101,7 +135,14 @@ struct ProfileView: View {
                         WAHaptics.isEnabled = value
                     }
                 ))
-                Toggle("地图跟随我转身", isOn: $mapFollowsHeading)
+                Toggle(isOn: $mapFollowsHeading) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("地图跟随我转身")
+                        Text(mapFollowsHeading ? "开 · 转身地图会跟着转" : "关 · 地图固定北朝上")
+                            .font(.caption)
+                            .foregroundStyle(WATheme.ink3)
+                    }
+                }
             }
 
             Section {
@@ -143,6 +184,9 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $showTerritoryShare) {
             TerritorySharePreviewSheet(store: store)
+        }
+        .fullScreenCover(isPresented: $showSurprises) {
+            SurprisesView(store: store, onClose: { showSurprises = false })
         }
         .onAppear {
             let environment = ProcessInfo.processInfo.environment
@@ -274,8 +318,13 @@ struct ProfileView: View {
                 }
             }
             .frame(width: 46, height: 46)
-            .background(WATheme.sunken)
+            .background(achievement.isUnlocked ? WATheme.amberSoft : WATheme.sunken)
             .clipShape(Circle())
+            .overlay {
+                if achievement.isUnlocked {
+                    Circle().strokeBorder(WATheme.amber.opacity(0.35), lineWidth: 1)
+                }
+            }
             .opacity(achievement.isUnlocked ? 1 : 0.45)
 
             Text(achievement.name)

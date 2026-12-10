@@ -186,7 +186,8 @@ final class AdminPOIService {
         seed: UInt64,
         excluding excludedIDs: Set<String> = [],
         scope: ExploreScope = .walk,
-        moment: DayMoment = .now
+        moment: DayMoment = .now,
+        area: Area? = nil
     ) -> Place? {
         guard !pois.isEmpty else { return nil }
 
@@ -211,7 +212,7 @@ final class AdminPOIService {
                 guard !excludedIDs.contains(poi.placeID) else { continue }
                 let distance = GeoMath.distance(from: origin, to: poi.coordinate)
                 guard distance >= lower, distance <= maxDistance else { continue }
-                pool.append((poi, Self.weight(for: poi, mood: mood, moment: moment)))
+                pool.append((poi, Self.weight(for: poi, mood: mood, moment: moment, area: area)))
             }
             if !pool.isEmpty { break }
         }
@@ -235,7 +236,12 @@ final class AdminPOIService {
     /// 心情加权（与 web geo.js pickCurated 一致）：
     /// drift → park/river/temple/historic；discover → art/library/viewpoint/museum；
     /// lively → plaza/market/cafe；其余权重 1。
-    private static func weight(for poi: CuratedPOI, mood: Mood, moment: DayMoment = .now) -> Int {
+    private static func weight(
+        for poi: CuratedPOI,
+        mood: Mood,
+        moment: DayMoment = .now,
+        area: Area? = nil
+    ) -> Int {
         let category = (poi.category ?? "plaza").lowercased()
         var weight = 10
         switch mood {
@@ -247,7 +253,14 @@ final class AdminPOIService {
             if ["plaza", "market", "cafe"].contains(category) { weight = 16 }
         }
         // 环境性盲盒：同一批策展点，黄昏和夜里该抽到的不是同一个
-        weight = Int((Double(weight) * moment.affinity(for: POISelection.mapCategory(raw: category, name: poi.name))).rounded())
+        let mappedCategory = POISelection.mapCategory(raw: category, name: poi.name)
+        var multiplier = moment.affinity(for: mappedCategory)
+        if let area, area != .near {
+            if poi.area == area || POISelection.areaMatchBoost(for: mappedCategory, area: area) > 1.0 {
+                multiplier *= 1.65
+            }
+        }
+        weight = Int((Double(weight) * multiplier).rounded())
         return max(1, weight)
     }
 

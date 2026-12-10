@@ -229,24 +229,40 @@ struct WATabBar: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(AppTab.allCases, id: \.self) { tab in
+                let isSelected = selection == tab
                 Button {
-                    selection = tab
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: tab.symbol)
-                            .font(.system(size: 20, weight: selection == tab ? .semibold : .regular))
-                            .frame(height: 24)
-                        Text(tab.title)
-                            .font(.system(size: 10, weight: .medium))
+                    guard selection != tab else { return }
+                    withAnimation(WAAnimation.quick) {
+                        selection = tab
                     }
-                    .foregroundStyle(selection == tab ? WATheme.amber : WATheme.ink3)
+                    WAHaptics.light()
+                } label: {
+                    VStack(spacing: 0) {
+                        Capsule(style: .continuous)
+                            .fill(isSelected ? WATheme.amber : Color.clear)
+                            .frame(width: 22, height: 2)
+                            .padding(.top, 2)
+
+                        Spacer(minLength: 4)
+
+                        VStack(spacing: 3) {
+                            Image(systemName: tab.symbol)
+                                .font(.system(size: 19, weight: isSelected ? .semibold : .regular))
+                                .frame(height: 22)
+                            Text(tab.title)
+                                .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
+                        }
+
+                        Spacer(minLength: 4)
+                    }
+                    .foregroundStyle(isSelected ? WATheme.amber : WATheme.ink3)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(tab.title)
-                .accessibilityAddTraits(selection == tab ? [.isSelected] : [])
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
         }
         .padding(.horizontal, 6)
@@ -346,7 +362,7 @@ struct RootView: View {
                 .tabItem { Label("图鉴", systemImage: "rectangle.stack") }
                 .tag(AppTab.cards)
 
-            NavigationStack { SocialView(store: store) }
+            NavigationStack { SocialView(store: store, onOpenSetup: { isSetupPresented = true }) }
                 .tabItem { Label("圈子", systemImage: "person.2") }
                 .tag(AppTab.social)
 

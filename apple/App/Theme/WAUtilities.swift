@@ -292,8 +292,20 @@ enum WAFormat {
 // design-system §3：轻触 = light，解锁线索 = medium，揭晓 = success/pattern。
 
 enum WAHaptics {
-    /// 设置页「触感」开关会同步这里
-    static var isEnabled = true
+    private static let defaultsKey = "wa.hapticsEnabled"
+
+    /// 设置页「触感」开关会同步这里；冷启动时直接读取 UserDefaults
+    static var isEnabled: Bool {
+        get {
+            if let stored = UserDefaults.standard.object(forKey: defaultsKey) as? Bool {
+                return stored
+            }
+            return true
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: defaultsKey)
+        }
+    }
 
     static func light() {
         guard isEnabled else { return }

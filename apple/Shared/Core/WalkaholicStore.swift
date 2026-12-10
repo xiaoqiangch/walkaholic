@@ -218,6 +218,8 @@ public final class WalkaholicStore {
 
     private var drawnPlaceOrder: [String] = []
     private static let drawnLimit = 500
+    private static let reactedKey = "wa.reactedPosts.v1"
+    public private(set) var reactedKeys: Set<String> = []
 
     private let persistence: ProfilePersisting
     /// 埋惊喜单独持久化（杀 App 不能丢）
@@ -252,6 +254,9 @@ public final class WalkaholicStore {
         self.selectedScope = ExploreScope(
             rawValue: UserDefaults.standard.string(forKey: Self.scopeKey) ?? ""
         ) ?? .walk
+        if !(persistence is InMemoryProfileStore) {
+            self.reactedKeys = Set(UserDefaults.standard.stringArray(forKey: Self.reactedKey) ?? [])
+        }
         if stored.isEmpty && !surprises.isEmpty {
             surprisePersistence.saveSurprises(surprises)
         }
@@ -630,7 +635,7 @@ public final class WalkaholicStore {
 
     /// 收进图鉴：写卡片、加 XP、更新连续天数、判定成就
     @discardableResult
-    public func collect(now: Date = Date()) -> CollectResult? {
+    public func collect(now: Date = Date(), taskDone: Bool = false) -> CollectResult? {
         guard var session, let place = currentPlace,
               session.phase == .arrived || session.phase == .revealed
         else { return nil }
@@ -639,7 +644,8 @@ public final class WalkaholicStore {
         let card = PlaceCard(
             placeID: place.id,
             serial: BlindBoxEngine.serial(seed: UInt64(now.timeIntervalSince1970)),
-            collectedAt: now
+            collectedAt: now,
+            taskDone: taskDone
         )
 
         // 收录时把这个真实地点记进目录并落盘。
@@ -691,10 +697,47 @@ public final class WalkaholicStore {
         return post
     }
 
-    /// 给动态点一个反应
-    public func react(to postID: String, reaction: String) {
-        guard let index = feed.firstIndex(where: { $0.id == postID }) else { return }
-        feed[index].reactions[reaction, default: 0] += 1
+    /// 更新某张已收集卡片的小任务完成状态并落盘（周惊喜值会自动随 `taskDone` 更新）。
+    @discardableResult
+    public func setCardTaskDone(placeID: String, done: Bool) -> Bool {
+        guard let index = profile.cards.firstIndex(where: { $0.placeID == placeID }) else { return false }
+        guard profile.cards[index].taskDone != done else { return false }
+        profile.cards[index].taskDone = done
+        persistence.saveProfile(profile)
+        return true
+    }
+
+    private static func reactionKey(postID: String, reaction: String) -> String {
+        "\(postID):\(reaction)"
+    }
+
+    public func hasReacted(postID: String, reaction: String) -> Bool {
+        reactedKeys.contains(Self.reactionKey(postID: postID, reaction: reaction))
+    }
+
+    /// 切换动态反应状态（点一下 +1，再点一下取消）并持久化
+    @discardableResult
+    public func react(to postID: String, reaction: String) -> Bool {
+        guard let index = feed.firstIndex(where: { $0.id == postID }) else { return false }
+        let key = Self.reactionKey(postID: postID, reaction: reaction)
+        let active: Bool
+        if reactedKeys.contains(key) {
+            reactedKeys.remove(key)
+            feed[index].reactions[reaction] = max(0, feed[index].reactions[reaction, default: 0] - 1)
+            active = false
+        } else {
+            reactedKeys.insert(key)
+            feed[index].reactions[reaction, default: 0] += 1
+            active = true
+        }
+        if let profileIdx = profile.posts.firstIndex(where: { $0.id == postID }) {
+            profile.posts[profileIdx].reactions = feed[index].reactions
+            persistence.saveProfile(profile)
+        }
+        if !(persistence is InMemoryProfileStore) {
+            UserDefaults.standard.set(Array(reactedKeys), forKey: Self.reactedKey)
+        }
+        return active
     }
 
     // MARK: 工具
@@ -722,6 +765,10 @@ public final class WalkaholicStore {
         surprises = []
         receipts = []
         lastFind = nil
+        reactedKeys = []
+        if !(persistence is InMemoryProfileStore) {
+            UserDefaults.standard.removeObject(forKey: Self.reactedKey)
+        }
         persistence.clear()
         surprisePersistence.saveSurprises([])
         SurpriseReceiptStore.shared.removeAll()

@@ -187,12 +187,26 @@ public enum POISelection {
 
     // MARK: 权重与挑选
 
+    /// 区域偏好加权（非淘汰式）：仅提升匹配区域的地标权重，不排除其它候选以免郊区/偏远位置无点可用。
+    public static func areaMatchBoost(for category: RealPlaceCategory, area: Area?) -> Double {
+        guard let area, area != .near else { return 1.0 }
+        switch area {
+        case .near:
+            return 1.0
+        case .river:
+            return [.river, .bridge, .park, .garden].contains(category) ? 1.65 : 1.0
+        case .oldtown:
+            return [.historic, .temple, .art, .bookstore, .cafe, .museum, .library, .market, .venue].contains(category) ? 1.65 : 1.0
+        }
+    }
+
     public static func weight(
         candidate: POICandidate,
         mood: Mood,
         relax: Int,
         origin: GeoPoint,
-        moment: DayMoment = .now
+        moment: DayMoment = .now,
+        area: Area? = nil
     ) -> Double {
         let category = candidate.category
         var weight: Double = 1
@@ -221,6 +235,8 @@ public enum POISelection {
         if candidate.source == "wiki" || candidate.source == "osm" { weight *= 1.25 }
         // 有照片的优先（揭晓体验更好）
         if candidate.photoUrl != nil { weight *= 1.15 }
+        // 区域偏好加权
+        weight *= areaMatchBoost(for: category, area: area)
 
         // 距离只作为极弱的偏好（避免近处全是店铺时永远抽最近）
         let distance = GeoMath.distance(from: origin, to: candidate.coordinate)
@@ -238,7 +254,8 @@ public enum POISelection {
         seed: UInt64,
         excluding excludedIDs: Set<String> = [],
         scope: ExploreScope = .walk,
-        moment: DayMoment = .now
+        moment: DayMoment = .now,
+        area: Area? = nil
     ) -> POICandidate? {
         let range = scope == .roam
             ? roamRange(relax: relax)
@@ -255,7 +272,7 @@ public enum POISelection {
             guard worth.ok else { continue }
             let distance = GeoMath.distance(from: origin, to: candidate.coordinate)
             guard range.contains(distance) else { continue }
-            pool.append((candidate, weight(candidate: candidate, mood: mood, relax: relax, origin: origin, moment: moment)))
+            pool.append((candidate, weight(candidate: candidate, mood: mood, relax: relax, origin: origin, moment: moment, area: area)))
         }
         guard !pool.isEmpty else { return nil }
 

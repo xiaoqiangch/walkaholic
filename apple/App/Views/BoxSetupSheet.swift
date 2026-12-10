@@ -12,7 +12,6 @@ struct BoxSetupSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shakeAngle: Double = 0
     @State private var isShaking = false
-    @State private var startFailed = false
     @State private var isLookingUp = false
     @State private var searchHint: String?
     @State private var failureReason: String?
@@ -309,12 +308,15 @@ struct BoxSetupSheet: View {
             HStack(spacing: 8) {
                 areaChip(title: "附近", isSelected: store.selectedArea == nil) {
                     store.selectedArea = nil
+                    WAHaptics.light()
                 }
                 areaChip(title: Area.river.label, isSelected: store.selectedArea == .river) {
                     store.selectedArea = .river
+                    WAHaptics.light()
                 }
                 areaChip(title: Area.oldtown.label, isSelected: store.selectedArea == .oldtown) {
                     store.selectedArea = .oldtown
+                    WAHaptics.light()
                 }
             }
         }
@@ -326,8 +328,38 @@ struct BoxSetupSheet: View {
         WAPill(title: title, selected: isSelected, action: action)
     }
 
+    private var previewSummaryText: String {
+        let scopeText = store.selectedScope == .roam
+            ? "远程漫游 5–15 公里"
+            : "\(store.selectedDuration.rawValue) 分钟步行"
+        let areaText: String
+        if store.selectedScope == .roam {
+            areaText = "先开车到 1 km 内"
+        } else if let area = store.selectedArea {
+            areaText = "偏\(area.label)"
+        } else {
+            areaText = "附近探索"
+        }
+        return "\(scopeText) · \(store.selectedMood.title) · \(areaText)"
+    }
+
     private var actionSection: some View {
         VStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: store.selectedScope.symbol)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(WATheme.amberDeep)
+                Text(previewSummaryText)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(WATheme.ink2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 30)
+            .background(WATheme.sunken)
+            .clipShape(Capsule())
+
             WAPrimaryButton(
                 title: "摇一个盲盒",
                 action: shakeAndStart
@@ -353,13 +385,6 @@ struct BoxSetupSheet: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-
-            if startFailed {
-                Text("这一次没抽到，再试一次。")
-                    .font(.footnote)
-                    .foregroundStyle(WATheme.ember)
-                    .frame(maxWidth: .infinity)
-            }
         }
     }
 
@@ -380,7 +405,6 @@ struct BoxSetupSheet: View {
     /// 摇盒 600ms（±6° 三次）→ 抽盒 → 关闭 sheet 进入旅程
     private func shakeAndStart() {
         guard !isShaking else { return }
-        startFailed = false
 
         if reduceMotion {
             startQuest()
@@ -412,7 +436,6 @@ struct BoxSetupSheet: View {
     private func search(extraWide: Bool) {
         failureReason = nil
         failureReports = []
-        startFailed = false
         searchHint = nil
 
         guard let origin = store.lastKnownOrigin else {
@@ -435,6 +458,7 @@ struct BoxSetupSheet: View {
         isLookingUp = true
         let mood = store.selectedMood
         let scope = store.selectedScope
+        let area = scope == .walk ? store.selectedArea : nil
         let startMeters = store.selectedDuration.startMeters
         let seed = UInt64(Date().timeIntervalSince1970)
         let moment = DayMoment.now
@@ -450,7 +474,8 @@ struct BoxSetupSheet: View {
                 origin: origin, mood: mood, startMeters: startMeters, seed: seed,
                 excluding: store.excludedPlaceIDs,
                 scope: scope,
-                moment: moment
+                moment: moment,
+                area: area
             ) {
                 debugLog("curated pick name=\(curated.name) id=\(curated.id) source=\(curated.source)")
                 _ = finish(place: curated, origin: origin)
@@ -489,7 +514,8 @@ struct BoxSetupSheet: View {
                     seed: seed &+ UInt64(tier),
                     excluding: store.excludedPlaceIDs,
                     scope: scope,
-                    moment: moment
+                    moment: moment,
+                    area: area
                 ) {
                     if POISelection.isDull(picked) {
                         if dullFallback == nil { dullFallback = picked }
@@ -616,9 +642,9 @@ struct BoxSetupSheet: View {
         Task { await AdminPOIService.shared.prepare() }
 
         let env = ProcessInfo.processInfo.environment
-        // 真实模式下用户可能第一次打开 App：先拿一次定位，别让「没有起点」把抽盒卡死
+        // 真实模式下如果还没拿到位置，先静默预热定位，让用户选好条件后点「摇一个盲盒」即可出发
         if env["WA_PREVIEW"] == nil, store.lastKnownOrigin == nil {
-            locateThenSearch()
+            prewarmLocation()
         }
         guard env["WA_AUTO_START"] == "1" else { return }
         if let raw = env["WA_PREVIEW_ORIGIN"], let parsed = Self.parseOrigin(raw) {
@@ -627,6 +653,17 @@ struct BoxSetupSheet: View {
             store.lastKnownOrigin = GeoPoint(latitude: 31.2304, longitude: 121.4737)
         }
         waAfter(0.9) { startQuest() }
+    }
+
+    private func prewarmLocation() {
+        guard !isLocating else { return }
+        let service = OneShotLocationService()
+        oneShotLocation = service
+        Task { @MainActor in
+            if let point = await service.request(timeout: 8), store.lastKnownOrigin == nil {
+                store.lastKnownOrigin = point
+            }
+        }
     }
 
     /// 取一次定位；成功就继续抽盒，失败就把**具体原因**留在面板上。

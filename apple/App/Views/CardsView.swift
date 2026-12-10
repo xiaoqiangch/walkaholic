@@ -115,14 +115,21 @@ struct CardsView: View {
         }
         .sheet(item: $selectedPlace) { place in
             NavigationStack {
-                PlaceDetailSheet(store: store, place: place)
-                    .navigationTitle(place.name)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("完成") { selectedPlace = nil }
-                        }
+                PlaceDetailSheet(
+                    store: store,
+                    place: place,
+                    onStartQuest: place.coordinate != nil ? {
+                        selectedPlace = nil
+                        waAfter(0.35) { startExplore(place) }
+                    } : nil
+                )
+                .navigationTitle(place.name)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { selectedPlace = nil }
                     }
+                }
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -687,11 +694,7 @@ struct CardsView: View {
 
         if collected {
             VStack(alignment: .leading, spacing: 0) {
-                Text(place.emoji)
-                    .font(.system(size: 22))
-                    .frame(width: 44, height: 44)
-                    .background(WATheme.sunken)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                collectedThumb(card: card, place: place)
 
                 Spacer(minLength: 8)
 
@@ -705,13 +708,19 @@ struct CardsView: View {
 
                 Spacer(minLength: 6)
 
-                HStack(alignment: .center, spacing: 0) {
+                HStack(alignment: .center, spacing: 4) {
                     if let card {
                         Text(WAFormat.compactDate(card.collectedAt))
                             .font(.system(size: 11, weight: .medium).monospacedDigit())
                             .foregroundStyle(WATheme.ink3)
                     }
                     Spacer(minLength: 0)
+                    if card?.taskDone == true {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(WATheme.teal)
+                            .accessibilityLabel("小任务已完成")
+                    }
                     WARarityDot(rarity: place.rarity, size: 6)
                 }
             }
@@ -774,6 +783,38 @@ struct CardsView: View {
                 RoundedRectangle(cornerRadius: WATheme.cardRadius, style: .continuous)
                     .strokeBorder(WATheme.amber.opacity(0.22), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
             }
+        }
+    }
+
+    @ViewBuilder
+    private func collectedThumb(card: PlaceCard?, place: Place) -> some View {
+        if let photoName = card?.photoName, let uiImage = PhotoLibraryService.load(named: photoName) {
+            ZStack(alignment: .bottomTrailing) {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 44, height: 44)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(WATheme.line, lineWidth: 1)
+                    }
+
+                Text(place.emoji)
+                    .font(.system(size: 10))
+                    .frame(width: 17, height: 17)
+                    .background(WATheme.paper)
+                    .clipShape(Circle())
+                    .overlay(Circle().strokeBorder(WATheme.line, lineWidth: 1))
+                    .offset(x: 4, y: 4)
+            }
+        } else {
+            Text(place.emoji)
+                .font(.system(size: 22))
+                .frame(width: 44, height: 44)
+                .background(WATheme.sunken)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 

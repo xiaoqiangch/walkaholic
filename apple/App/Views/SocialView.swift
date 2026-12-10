@@ -6,9 +6,9 @@ import UIKit
 struct SocialView: View {
 
     let store: WalkaholicStore
+    var onOpenSetup: (() -> Void)? = nil
 
     @State private var toast: WAToast?
-    @State private var tappedReactions: Set<String> = []
     @State private var showAllLeaderboard = false
 
     private let reactionOrder = ["羡慕", "一起", "下次带我"]
@@ -50,8 +50,22 @@ struct SocialView: View {
 
             Section("今晚的惊喜") {
                 if sortedPosts.isEmpty {
-                    Text("还没有人分享今晚的惊喜。")
-                        .foregroundStyle(WATheme.ink2)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("还没有人分享今晚的惊喜。")
+                            .font(.subheadline)
+                            .foregroundStyle(WATheme.ink2)
+                        if let onOpenSetup {
+                            Button {
+                                onOpenSetup()
+                            } label: {
+                                Label("开一个盲盒去发现", systemImage: "shippingbox")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(WATheme.amberDeep)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 4)
                 } else {
                     ForEach(sortedPosts) { post in
                         postRow(post)
@@ -88,15 +102,29 @@ struct SocialView: View {
 
     private var togetherCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .center, spacing: 6) {
                 Text("今晚一起走")
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.82))
+                    .foregroundStyle(.white.opacity(0.86))
                 Spacer(minLength: 0)
+                if !store.togetherCode.isEmpty {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(Color.white.opacity(0.9))
+                            .frame(width: 5, height: 5)
+                        Text("同频中")
+                            .font(.system(size: 10.5, weight: .semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .frame(height: 20)
+                    .background(Color.white.opacity(0.18))
+                    .clipShape(Capsule())
+                }
                 Text("同频码")
                     .font(.system(size: 11, weight: .medium))
                     .tracking(0.2)
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(.white.opacity(0.68))
             }
 
             Text(store.togetherCode)
@@ -255,13 +283,13 @@ struct SocialView: View {
 
     private func reactionButton(for post: FeedPost, key: String) -> some View {
         let count = post.reactions[key] ?? 0
-        let identifier = "\(post.id)|\(key)"
-        let isTapped = tappedReactions.contains(identifier)
+        let isTapped = store.hasReacted(postID: post.id, reaction: key)
         let emoji = reactionEmoji[key] ?? ""
 
         return Button {
-            store.react(to: post.id, reaction: key)
-            tappedReactions.insert(identifier)
+            withAnimation(WAAnimation.quick) {
+                _ = store.react(to: post.id, reaction: key)
+            }
             WAHaptics.light()
         } label: {
             HStack(spacing: 4) {
@@ -270,17 +298,21 @@ struct SocialView: View {
                         .font(.footnote)
                 }
                 Text(key)
-                    .font(.footnote)
+                    .font(.footnote.weight(isTapped ? .medium : .regular))
                 Text("\(count)")
                     .font(.footnote)
                     .monospacedDigit()
             }
-            .foregroundStyle(isTapped ? Color.white : WATheme.ink)
+            .foregroundStyle(isTapped ? WATheme.amberDeep : WATheme.ink2)
             .lineLimit(1)
             .padding(.horizontal, 10)
             .frame(height: 28)
-            .background(isTapped ? WATheme.amber : Color(.secondarySystemFill))
+            .background(isTapped ? WATheme.amberSoft : WATheme.sunken)
             .clipShape(Capsule())
+            .overlay {
+                Capsule()
+                    .strokeBorder(isTapped ? WATheme.amber.opacity(0.35) : WATheme.line, lineWidth: 1)
+            }
         }
         .buttonStyle(WAPressEffectStyle())
         .accessibilityLabel("\(key) \(count)")

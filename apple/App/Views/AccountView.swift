@@ -108,15 +108,6 @@ struct AccountView: View {
                             _ = await account.push(envelope)
                             localMessage = account.lastMessage
                         }
-                        if env["WA_ACCOUNT_AUTO_SYNC"] == "1", account.isLoggedIn {
-                            let envelope = AccountSyncEnvelope(
-                                profile: store.profile,
-                                surprises: store.surprises,
-                                settings: ["sound": soundEnabled, "haptics": hapticsEnabled]
-                            )
-                            _ = await account.push(envelope)
-                            localMessage = account.lastMessage
-                        }
                     }
                 }
             }
@@ -196,6 +187,9 @@ struct AccountView: View {
         VStack(alignment: .leading, spacing: 14) {
             appleButton
             wechatSection
+            if sms.isAvailable {
+                smsSection
+            }
 
             // 账号密码不再作为主入口：收进「其他方式」，点了才展开。
             // 为什么保留：Apple 登录需要付费开发者账号（$99/年）签发 applesignin
