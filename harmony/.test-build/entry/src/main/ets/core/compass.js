@@ -10,27 +10,27 @@
  *
  * 约定说明
  * --------
- * `@ohos.sensor` 的 ORIENTATION 上报 `alpha`，SDK 文档原文：
- *   "Rotation angle of the device around the z-axis, that is, the yaw angle, in degrees."
+ * `@kit.SensorServiceKit` (`@ohos.sensor`) 的 `SensorId.ORIENTATION` 上报 `alpha`
+ * （方位角 / azimuth），底层由加速度计 + 磁力计构造旋转矩阵 R（设备系 → 世界 ENU 系），
+ * 通过 `SensorAlgorithm::GetDirection` 计算 `atan2(R[1], R[4])`（4×4 矩阵为 `R[5]`）：
+ *   - `R[1]` = 设备顶边 (+Y) 在世界正东 (+East) 上的投影
+ *   - `R[4]` = 设备顶边 (+Y) 在世界正北 (+North) 上的投影
+ * 因此与 Android `SensorManager.getOrientation` / 华为鸿蒙指南针文档完全一致：
+ *   **0 = 正北，顺时针递增（90 = 正东，180 = 正南，270 = 正西）**。
  *
- * 设备坐标系里 +Z 指向屏幕外（朝向用户）。按右手定则，绕 +Z 的正向旋转
- * 从屏外看是**逆时针** —— 也就是手机朝东时 alpha ≈ 270，朝西时 ≈ 90。
+ * 历史教训：此前误把 `atan2(R[1], R[5])` 当成了 W3C Web 的逆时针定义，
+ * 把 `ALPHA_IS_COUNTER_CLOCKWISE` 设为 true 并做 `360 - alpha`，导致真机在
+ * 跟随模式下朝东被算成朝西（270°）、朝西被算成朝东（90°），箭头与路径方向
+ * 颠倒 180° 且转身时地图反着旋转。
  *
- * 但本 App 内部（DirectionDial 的 -heading 旋转层、JourneyView 的 heading-up、
- * FogPath 的用户朝向扇形）统一用**罗盘方位角**：
- *   0 = 正北，顺时针递增（东 = 90，南 = 180，西 = 270）
- *
- * 所以必须换算：heading = (360 - alpha) % 360
- *
- * ⚠️ 这一条仍需真机确认：不同 ROM 的驱动实现对 alpha 的符号处理偶有差异。
- * 如果真机上「转手机时罗盘反向转」，把下面的 `ALPHA_IS_COUNTER_CLOCKWISE`
- * 改成 false 即可（等价于 heading = alpha），不要直接改公式。
+ * 本 App 内部（DirectionDial、JourneyView、FogPath）同样统一用顺时针方位角
+ * （0 = 正北，东 = 90，南 = 180，西 = 270），所以直接归一化到 [0, 360) 即可。
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ALPHA_IS_COUNTER_CLOCKWISE = void 0;
 exports.alphaToHeading = alphaToHeading;
-/** alpha 是否逆时针为正（按 SDK 文档的 yaw 定义，默认 true） */
-exports.ALPHA_IS_COUNTER_CLOCKWISE = true;
+/** alpha 是否逆时针为正（HarmonyOS SensorId.ORIENTATION 为顺时针方位角，故为 false） */
+exports.ALPHA_IS_COUNTER_CLOCKWISE = false;
 /**
  * 把传感器 alpha 换成罗盘方位角（0=正北，顺时针）。
  * 非有限值返回 -1（调用方据此判断「没有有效朝向」）。

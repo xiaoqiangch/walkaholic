@@ -2545,26 +2545,77 @@ test('定位：小位移被过滤器丢弃时，也不能让界面长时间冻�
         strict_1.default.ok(delivered[i] - delivered[i - 1] <= STALE_UI_MS + 500, '交付间隔过大 = 界面冻结');
     }
 });
-test('罗盘换算：alpha 是绕 Z 轴逆时针为正，朝向 = 360 - alpha', () => {
-    // 测的是 core/compass.ts 的真实实现，不是复刻一份 lambda ——
-    // 原来那条用例自己写了个 toHeading 内联函数，Location.ets 改成相反方向它也照样绿，
-    // 等于什么都没锁住。
+test('罗盘换算：HarmonyOS ORIENTATION alpha 为顺时针方位角（0=北，90=东，180=南，270=西）', () => {
+    // 测的是 core/compass.ts 的真实实现：HarmonyOS SensorId.ORIENTATION 的 alpha
+    // 来自 SensorAlgorithm::GetDirection = atan2(R[1], R[4])，与 Android 一致为顺时针方位角。
     strict_1.default.equal((0, compass_1.alphaToHeading)(0), 0, 'alpha 0 = 正北');
-    // 设备朝东：绕 +Z 逆时针转了 90° → alpha = 270 → 方位角 90
-    strict_1.default.equal((0, compass_1.alphaToHeading)(270), 90, 'alpha 270 = 设备朝东（方位角 90）');
-    // 设备朝西：alpha = 90 → 方位角 270
-    strict_1.default.equal((0, compass_1.alphaToHeading)(90), 270, 'alpha 90 = 设备朝西（方位角 270）');
+    strict_1.default.equal((0, compass_1.alphaToHeading)(90), 90, 'alpha 90 = 设备朝东（方位角 90）');
     strict_1.default.equal((0, compass_1.alphaToHeading)(180), 180, 'alpha 180 = 设备朝南');
-    strict_1.default.equal((0, compass_1.alphaToHeading)(-90), 90, '负角归一化后等价 alpha 270');
+    strict_1.default.equal((0, compass_1.alphaToHeading)(270), 270, 'alpha 270 = 设备朝西（方位角 270）');
+    strict_1.default.equal((0, compass_1.alphaToHeading)(-90), 270, '负角 -90 归一化为正西 270');
     strict_1.default.equal((0, compass_1.alphaToHeading)(360), 0, '360 归一到 0');
-    strict_1.default.equal((0, compass_1.alphaToHeading)(450), 270, '450 归一到 90');
+    strict_1.default.equal((0, compass_1.alphaToHeading)(450), 90, '450 归一到 90');
     // 无效输入返回 -1（调用方据此判「没有朝向」）
     strict_1.default.equal((0, compass_1.alphaToHeading)(NaN), -1);
     strict_1.default.equal((0, compass_1.alphaToHeading)(Infinity), -1);
 });
-test('罗盘换算：抽成纯函数后，Location.ets 必须真的调用它', () => {
-    // 防回归：如果有人把换算又写回组件内部，这条会红（静态守卫也会红）。
-    strict_1.default.equal(compass_1.ALPHA_IS_COUNTER_CLOCKWISE, true, '默认约定：alpha 逆时针为正');
+test('罗盘换算：抽成纯函数后，默认约定必须与真机顺时针方位角一致', () => {
+    strict_1.default.equal(compass_1.ALPHA_IS_COUNTER_CLOCKWISE, false, 'HarmonyOS ORIENTATION alpha 为顺时针方位角');
+});
+test('跟随模式端到端：朝东走东向路线时路径与箭头必须朝上，不能颠倒 180°', () => {
+    // 正东方向 200m 路线
+    const eastLine = {
+        points: [[118.78, 32.06], [118.78212, 32.06]],
+        distanceMeters: 200
+    };
+    const here = { latitude: 32.06, longitude: 118.78 };
+    const layout = (0, fog_1.defaultLayout)(320, 196);
+    // 设备面朝正东 → 传感器 alpha = 90° → heading = 90°
+    const heading = (0, compass_1.alphaToHeading)(90);
+    const geom = (0, fog_1.fogGeometry)(eastLine, here, layout, heading, heading);
+    strict_1.default.ok(geom.chevrons.length >= 1, '应有前方行进箭头');
+    strict_1.default.ok(geom.chevrons[0].y < layout.centerY - 15, '朝东走东向路线时前方路径必须画在屏幕上方');
+    strict_1.default.ok(Math.abs(geom.chevrons[0].angle) < 5, '行进箭头应指向上方（0°），不能颠倒 180°');
+    strict_1.default.ok(Math.abs(geom.compassRotation + 90) < 2, '朝东时指北针指向屏幕左侧（-90°）');
+    // 偏离路径时转身 180°：人在正北向路线东侧 30m，面朝正南（180°）时路径应在人的右侧
+    const northLine = {
+        points: [[118.78, 32.06], [118.78, 32.062]],
+        distanceMeters: 220
+    };
+    const offEast = { latitude: 32.0608, longitude: 118.78032 };
+    const facingSouth = (0, fog_1.fogGeometry)(northLine, offEast, layout, 180, 180, 10);
+    strict_1.default.ok(facingSouth.deviateTo !== undefined, '偏离 30m 应给出偏离吸附点');
+    if (facingSouth.deviateTo !== undefined) {
+        strict_1.default.ok(facingSouth.deviateTo.x > layout.centerX + 10, '在路线东侧且面朝正南时，路线位于右侧（x 应大于 centerX），不能镜像到左边');
+    }
+});
+test('定位交付闸门：小抖动不误杀后续真实步行，且降级精度(55-120m)可兜底推进导航进度', () => {
+    const origin = geoPoint(31.2304, 121.4737);
+    // 1) WalkingFixFilter：多次 <2.5m 抖动不得覆写 lastAt，10 秒后真实走 25m 应立刻通过
+    const filter = new location_1.WalkingFixFilter();
+    strict_1.default.ok(filter.accept(origin, 10, 0) !== undefined);
+    for (let sec = 1; sec <= 9; sec += 1) {
+        const jitter = (0, geo_1.offset)(origin, 1.2, 90);
+        strict_1.default.equal(filter.accept(jitter, 10, sec * 1000), undefined);
+    }
+    const walked25m = (0, geo_1.offset)(origin, 25, 0);
+    strict_1.default.ok(filter.accept(walked25m, 10, 10000) !== undefined, '10 秒内真实走 25m 不应因为中间有抖动而被误判成跳点');
+    // 2) NavigationFixGate：城市楼宇间持续 85m 精度时，超过 STALE_UI_MS 必须推进导航进度
+    strict_1.default.equal(location_1.MAX_DEGRADED_NAV_ACCURACY_METERS, 150);
+    const gate = new location_1.NavigationFixGate();
+    const p0 = gate.accept(origin, 12, 1000, location_1.DEFAULT_STALE_UI_MS);
+    strict_1.default.ok(p0 !== undefined, '首个高精度点立刻交付');
+    // 500ms 后来了个 85m 精度点：高精度刚更新过，不抢占
+    const pDegradedEarly = gate.accept((0, geo_1.offset)(origin, 18, 0), 85, 1500, location_1.DEFAULT_STALE_UI_MS);
+    strict_1.default.equal(pDegradedEarly, undefined, '高精度新鲜时不应用降级点抢占');
+    // 2000ms 后（>= STALE_UI_MS）仍只有 85m 精度点：必须放行推进导航进度
+    const pDegradedFallback = gate.accept((0, geo_1.offset)(origin, 30, 0), 85, 3000, location_1.DEFAULT_STALE_UI_MS);
+    strict_1.default.ok(pDegradedFallback !== undefined, '高精度停滞超过 STALE_UI_MS 后应由降级精度点推进进度');
+    if (pDegradedFallback !== undefined) {
+        strict_1.default.ok((0, geo_1.distance)(origin, pDegradedFallback) > 10, '降级兜底点应向前推进位置');
+    }
+    // 超粗定位（>150m，例如 600m 基站）仍然拦截
+    strict_1.default.equal(gate.accept((0, geo_1.offset)(origin, 50, 0), 600, 8000, location_1.DEFAULT_STALE_UI_MS), undefined);
 });
 test('路线：取路线带 10 分钟缓存；失败返回 undefined（不阻塞）', async () => {
     const points = [[121.4737, 31.2304], [121.4737, 31.2344]];

@@ -190,7 +190,10 @@ export struct WaFogPath {
    */
   private drawPath(ctx: CanvasRenderingContext2D, w: number, h: number, geometry: FogGeometry): void {
     const segments: FogSegment[] = geometry.segments;
+    const userX: number = geometry.userX;
     const userY: number = geometry.userY;
+    const behindRadius: number = Math.max(h * 0.45, w * 0.45);
+    const aheadRadius: number = Math.max(h * 0.84, w * 0.72);
 
     const aheadStops = this.buildPath(segments, false);
     const behindStops = this.buildPath(segments, true);
@@ -198,8 +201,8 @@ export struct WaFogPath {
     // ⚠️ 这里判的是「有几条折线」而不是「有几个点」：一条连续的路线只会产生 1 条折线。
     // 早期写成 `length > 1` 时，正常路线永远画不出来，只剩箭头和圆环浮在空白底图上。
     if (behindStops.length > 0) {
-      const gray: CanvasGradient = ctx.createLinearGradient(0, userY, 0, h);
-      gray.addColorStop(0, 'rgba(169, 175, 187, 0.40)');
+      const gray: CanvasGradient = ctx.createRadialGradient(userX, userY, 0, userX, userY, behindRadius);
+      gray.addColorStop(0, 'rgba(169, 175, 187, 0.42)');
       gray.addColorStop(1, 'rgba(169, 175, 187, 0.05)');
       ctx.strokeStyle = gray;
       ctx.lineWidth = 6;
@@ -209,11 +212,10 @@ export struct WaFogPath {
     }
 
     if (aheadStops.length > 0) {
-      const fadeEnd: number = -h * 0.12;
-      // 白色描边（从用户位置往上越来越淡，上缘化开）
-      const casing: CanvasGradient = ctx.createLinearGradient(0, userY, 0, fadeEnd);
+      // 径向渐隐：无论路线朝上、侧向还是在正北/转身时朝下，都以「你」为中心向外自然淡出
+      const casing: CanvasGradient = ctx.createRadialGradient(userX, userY, 0, userX, userY, aheadRadius);
       casing.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
-      casing.addColorStop(0.55, 'rgba(255, 255, 255, 0.55)');
+      casing.addColorStop(0.58, 'rgba(255, 255, 255, 0.60)');
       casing.addColorStop(1, 'rgba(255, 255, 255, 0)');
       ctx.strokeStyle = casing;
       ctx.lineWidth = 12;
@@ -221,9 +223,9 @@ export struct WaFogPath {
       ctx.lineJoin = 'round';
       this.strokeStops(ctx, aheadStops);
 
-      const core: CanvasGradient = ctx.createLinearGradient(0, userY, 0, fadeEnd);
+      const core: CanvasGradient = ctx.createRadialGradient(userX, userY, 0, userX, userY, aheadRadius);
       core.addColorStop(0, WAColor.amber);
-      core.addColorStop(0.5, 'rgba(59, 76, 224, 0.92)');
+      core.addColorStop(0.55, 'rgba(59, 76, 224, 0.92)');
       core.addColorStop(1, 'rgba(59, 76, 224, 0)');
       ctx.strokeStyle = core;
       ctx.lineWidth = 7.5;

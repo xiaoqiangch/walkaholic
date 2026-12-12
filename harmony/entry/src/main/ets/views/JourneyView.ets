@@ -20,6 +20,7 @@ import { common, Want } from '@kit.AbilityKit';
 import { getStore, getStoreInstance } from '../core/store';
 import { AppSnapshot, RouteManeuver, RoutePolyline } from '../core/contract';
 import { REROUTE_COOLDOWN_MS, RouteProgress, routeProgressOf, shouldReroute } from '../core/fog';
+import { MAX_WALKING_FIX_ACCURACY_METERS } from '../core/location';
 import {
   DRIVE_RESUME_METERS,
   ExploreScope,
@@ -307,9 +308,11 @@ export struct JourneyView {
     if (this.watcher !== undefined) {
       return;
     }
-    const watcher: GeoWatcher = new GeoWatcher((point: GeoPoint, accuracyMeters: number) => {
-      this.onGeoPoint(point, accuracyMeters);
-    });
+    const watcher: GeoWatcher = new GeoWatcher(
+      (point: GeoPoint, accuracyMeters: number, altitudeMeters?: number) => {
+        this.onGeoPoint(point, accuracyMeters, altitudeMeters);
+      }
+    );
     const started: boolean = watcher.start();
     if (!started) {
       // 定位不可用：**不再降级成虚构地点**，只标注失败，让用户去处理权限/GPS
@@ -393,8 +396,8 @@ export struct JourneyView {
     }
     const store = getStore();
     store.setLastKnownOrigin(point);
-    // 个人城市地图的轨迹：只在步行段记（开车段记进去，城市地图就成了行车记录）
-    if (!this.isDriveSegment()) {
+    // 个人城市地图的轨迹：只在步行段且精度达标时记（降级精度点只推进导航进度，不污染领地轨迹）
+    if (!this.isDriveSegment() && accuracyMeters <= MAX_WALKING_FIX_ACCURACY_METERS) {
       try {
         getStoreInstance().track().append(point, Date.now(), altitudeMeters, accuracyMeters);
       } catch (err) {

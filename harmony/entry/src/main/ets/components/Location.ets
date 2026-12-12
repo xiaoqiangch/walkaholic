@@ -14,15 +14,19 @@ import { geoLocationManager } from '@kit.LocationKit';
 import { sensor } from '@kit.SensorServiceKit';
 import { GeoPoint } from '../core/types';
 import { bearing, distance } from '../core/geo';
-import { MAX_WALKING_FIX_ACCURACY_METERS, WalkingFixFilter } from '../core/location';
+import {
+  DEFAULT_STALE_UI_MS,
+  MAX_DEGRADED_NAV_ACCURACY_METERS,
+  NavigationFixGate
+} from '../core/location';
 import { alphaToHeading } from '../core/compass';
 
-/** 兜底轮询间隔：1.5 秒（原来 5 秒，用户感觉「导航半天不动」） */
-const POLL_INTERVAL_MS: number = 1500;
-/** 4 秒内有过真实交付就跳过这次轮询 */
-const POLL_SKIP_MS: number = 4000;
-/** 界面最多允许冻结这么久（毫秒），超时强制推一次当前点 */
-const STALE_UI_MS: number = 2500;
+/** 兜底轮询间隔：1.2 秒（订阅停滞时快速补点） */
+const POLL_INTERVAL_MS: number = 1200;
+/** 2.2 秒内有过真实交付就跳过这次轮询 */
+const POLL_SKIP_MS: number = 2200;
+/** 界面最多允许冻结这么久（毫秒），超时推进一次当前点或降级精度点 */
+const STALE_UI_MS: number = DEFAULT_STALE_UI_MS;
 
 const LOCATION_PERMISSIONS: Permissions[] = [
   'ohos.permission.APPROXIMATELY_LOCATION',
@@ -210,25 +214,14 @@ export function getCurrentLocationOnce(timeoutMs: number): Promise<GeoPoint> {
  * 返回的句柄在组件 aboutToDisappear 里必须 stop()。
  */
 /**
- * 罗盘：@ohos.sensor 的 ORIENTATION。
+ * 罗盘：@kit.SensorServiceKit 的 ORIENTATION。
  *
- * alpha 的语义（这次查源码定下来的，不再靠猜）：
- * OpenHarmony 的 ORIENTATION 由系统用加速度计 + 磁力计算出来，取欧拉角用的是
- * `SensorAlgorithm::GetDirection`：`azimuth = atan2(R[1], R[5])`，
- * 和 Android `SensorManager.getOrientation` 完全同一套约定 ——
- * **逆时针为正**（数学标准），设备朝东时 alpha ≈ 270，朝西时 ≈ 90。
+ * OpenHarmony / 鸿蒙 `SensorId.ORIENTATION` 的 `alpha` 由 `SensorAlgorithm::GetDirection`
+ * 通过 `atan2(R[1], R[4])` 算出，与 Android `SensorManager.getOrientation` 一致：
+ * 0 = 正北，**顺时针递增**（东 = 90，南 = 180，西 = 270）。
  *
- * 但本 App 内部（DirectionDial 的 -heading 旋转层、JourneyView 的 heading-up、
- * FogPath 的用户朝向扇形）统一用**罗盘方位角**：0 = 正北，**顺时针递增**（东 = 90）。
- *
- * 所以必须换算：朝向 = (360 - alpha) % 360。
- *
- * 历史教训：`db33bb7` 把这里改成了直接用 alpha，理由是「alpha 应该是顺时针」——
- * 那是猜的（当时注释里还留着「待 DevEco 验证」），结果整个首页罗盘反了：
- * 手机朝东时它把「北」画到右边，用户看到的方位与真实方位差 180° 左右。
- * 用 alpha 会让「北」镜像到另一边；用 360-alpha 才是真正的顺时针方位角。
- *
- * 地图「朝上」= 设备朝向，这样用户转身时地图跟着转。
+ * 换算逻辑统一收口在 core/compass.ts 的 `alphaToHeading()` 中并由单测锁定，
+ * 避免再次手改符号导致跟随模式路径与箭头颠倒。
  */
 export class CompassWatcher {
   private active: boolean = false;
@@ -245,7 +238,6 @@ export class CompassWatcher {
       if (typeof alpha !== 'number' || isNaN(alpha)) {
         return;
       }
-      // 传感器 alpha 是逆时针为正；这里换成罗盘方位角（顺时针从北算）。
       // 换算逻辑抽在 core/compass.ts（纯函数 + 单测），见文件头注释。
       const converted: number = alphaToHeading(alpha);
       if (converted < 0) {
@@ -316,26 +308,32 @@ export class GeoWatcher {
   private request: geoLocationManager.LocationRequest;
 
   private onLocation: (point: GeoPoint, accuracyMeters: number, altitudeMeters?: number) => void;
-  private fixFilter: WalkingFixFilter = new WalkingFixFilter();
+  private fixGate: NavigationFixGate = new NavigationFixGate();
 
-  /** 最近一次「收到定位」的时间戳（ms）；用于判断订阅是否还活着 */
-  private lastFixAt: number = 0;
+  /** 最近一次「收到原始定位」的系统时间戳（ms），避免缓存补点重复交付旧点 */
+  private lastRawTimestamp: number = 0;
   /** 最近一次「真正推给 UI」的时间戳（ms）；用于保证界面不会长时间冻结 */
   private lastDeliveredAt: number = 0;
-  /** 由最近两次定位点推算出的移动方向（度，0=北）；负值表示无法判断 */
+  /** 由最近两次定位点或 GNSS 航向推算出的移动方向（度，0=北）；负值表示无法判断 */
   private moveHeading: number = -1;
   /** 上一次用于算方向的定位点 */
   private prevPoint: GeoPoint | undefined = undefined;
   /** 兜底轮询定时器句柄，-1 表示未启动 */
   private pollTimer: number = -1;
+  /** 单次补点请求是否还在进行中（防止 1.2s 轮询并发堆积） */
+  private pollPending: boolean = false;
 
   constructor(onLocation: (point: GeoPoint, accuracyMeters: number, altitudeMeters?: number) => void) {
     this.onLocation = onLocation;
+    // distanceInterval 必须为 0、timeInterval 为 1、maxAccuracy 为 0：
+    // 鸿蒙上设 distanceInterval > 0 或 maxAccuracy 偏小，会让系统在弱 GNSS 下长时间不回调。
+    // 抖动与精度过滤统一由 NavigationFixGate 在应用层处理。
     this.request = {
       priority: geoLocationManager.LocationRequestPriority.ACCURACY,
       scenario: geoLocationManager.LocationRequestScenario.NAVIGATION,
-      timeInterval: 2,
-      distanceInterval: 3
+      timeInterval: 1,
+      distanceInterval: 0,
+      maxAccuracy: 0
     };
     this.listener = (location: geoLocationManager.Location) => {
       this.deliverFix(location);
@@ -349,6 +347,8 @@ export class GeoWatcher {
     try {
       geoLocationManager.on('locationChange', this.request, this.listener);
       this.active = true;
+      this.pollPending = false;
+      this.requestPollFix();
       this.startPollFallback();
       return true;
     } catch (err) {
@@ -368,6 +368,7 @@ export class GeoWatcher {
       const error = err as BusinessError;
     }
     this.active = false;
+    this.pollPending = false;
     if (this.pollTimer !== -1) {
       clearInterval(this.pollTimer);
       this.pollTimer = -1;
@@ -380,9 +381,13 @@ export class GeoWatcher {
   }
 
   private deliverFix(location: geoLocationManager.Location): void {
-    const accuracy: number = location.accuracy;
-    if (!isFinite(accuracy) || accuracy > MAX_WALKING_FIX_ACCURACY_METERS) {
+    if (!this.active) {
       return;
+    }
+    const rawAccuracy: number = location.accuracy;
+    const accuracy: number = isFinite(rawAccuracy) && rawAccuracy >= 0 ? rawAccuracy : 0;
+    if (isFinite(location.timeStamp) && location.timeStamp > this.lastRawTimestamp) {
+      this.lastRawTimestamp = location.timeStamp;
     }
     const altitude: number | undefined =
       isFinite(location.altitude) && location.altitude > -200 && location.altitude < 9000
@@ -393,15 +398,9 @@ export class GeoWatcher {
       latitude: location.latitude,
       longitude: location.longitude
     };
-    const filtered: GeoPoint | undefined = this.fixFilter.accept(point, accuracy, now);
-    if (filtered !== undefined) {
-      this.markDelivered(filtered, accuracy, now, altitude);
-      return;
-    }
-    // 过滤器把它丢了（位移 < 3m 的抖动）——但界面不能因此长时间不更新：
-    // 超过 STALE_UI_MS 没有真正刷新，就把当前点直接推给 UI（不再等过滤器攒够位移）。
-    if (now - this.lastDeliveredAt >= STALE_UI_MS) {
-      this.markDelivered(point, accuracy, now, altitude);
+    const accepted: GeoPoint | undefined = this.fixGate.accept(point, accuracy, now, STALE_UI_MS);
+    if (accepted !== undefined) {
+      this.markDelivered(accepted, accuracy, now, altitude, location);
     }
   }
 
@@ -410,24 +409,75 @@ export class GeoWatcher {
     point: GeoPoint,
     accuracyMeters: number,
     at: number,
-    altitudeMeters?: number
+    altitudeMeters?: number,
+    rawLocation?: geoLocationManager.Location
   ): void {
-    this.lastFixAt = at;
     this.lastDeliveredAt = at;
-    this.updateMoveHeading(point);
+    this.updateMoveHeading(point, accuracyMeters, rawLocation);
     this.onLocation(point, accuracyMeters, altitudeMeters);
   }
 
-  /** 用相邻两次定位点推算移动方向，写入 moveHeading */
-  private updateMoveHeading(point: GeoPoint): void {
+  /** 用 GNSS 航向或相邻两次定位点推算移动方向，写入 moveHeading */
+  private updateMoveHeading(
+    point: GeoPoint,
+    accuracyMeters: number,
+    rawLocation?: geoLocationManager.Location
+  ): void {
+    if (rawLocation !== undefined &&
+      accuracyMeters <= 35 &&
+      isFinite(rawLocation.speed) && rawLocation.speed >= 0.8 &&
+      isFinite(rawLocation.direction) && rawLocation.direction >= 0 && rawLocation.direction <= 360) {
+      this.moveHeading = ((rawLocation.direction % 360) + 360) % 360;
+      this.prevPoint = point;
+      return;
+    }
     if (this.prevPoint === undefined) {
       this.prevPoint = point;
       return;
     }
     const meters: number = distance(this.prevPoint, point);
-    if (meters >= 8) {
+    if (meters >= 5) {
       this.moveHeading = bearing(this.prevPoint, point);
       this.prevPoint = point;
+    }
+  }
+
+  /** 发起一次防并发的单点补点请求（FIRST_FIX + 宽松 maxAccuracy + 3s 超时） */
+  private requestPollFix(): void {
+    if (!this.active || this.pollPending) {
+      return;
+    }
+    this.pollPending = true;
+    try {
+      const pollReq: geoLocationManager.CurrentLocationRequest = {
+        priority: geoLocationManager.LocationRequestPriority.FIRST_FIX,
+        scenario: geoLocationManager.LocationRequestScenario.UNSET,
+        maxAccuracy: MAX_DEGRADED_NAV_ACCURACY_METERS,
+        timeoutMs: 3000
+      };
+      geoLocationManager.getCurrentLocation(pollReq)
+        .then((location: geoLocationManager.Location) => {
+          this.pollPending = false;
+          if (!this.active || location === undefined || location === null) {
+            return;
+          }
+          this.deliverFix(location);
+        })
+        .catch((_err: BusinessError) => {
+          this.pollPending = false;
+          if (!this.active) {
+            return;
+          }
+          // 单点定位暂时失败时，若系统融合缓存已有更新的坐标，立即补推一次
+          const cached: geoLocationManager.Location | undefined = readCachedLocation();
+          if (cached !== undefined &&
+            isFinite(cached.timeStamp) &&
+            cached.timeStamp > this.lastRawTimestamp) {
+            this.deliverFix(cached);
+          }
+        });
+    } catch (err) {
+      this.pollPending = false;
     }
   }
 
@@ -440,27 +490,10 @@ export class GeoWatcher {
       if (!this.active) {
         return;
       }
-      // 已经有新鲜交付就不再打扰（4 秒内刷新过就跳过；原来是 8 秒，太慢）
       if (this.lastDeliveredAt > 0 && Date.now() - this.lastDeliveredAt < POLL_SKIP_MS) {
         return;
       }
-      try {
-        geoLocationManager.getCurrentLocation({
-          priority: geoLocationManager.LocationRequestPriority.ACCURACY,
-          scenario: geoLocationManager.LocationRequestScenario.NAVIGATION,
-          maxAccuracy: MAX_WALKING_FIX_ACCURACY_METERS
-        }, (err: BusinessError, location: geoLocationManager.Location) => {
-          if (err) {
-            return;
-          }
-          if (location === undefined || location === null) {
-            return;
-          }
-          this.deliverFix(location);
-        });
-      } catch (err) {
-        const error = err as BusinessError;
-      }
+      this.requestPollFix();
     }, POLL_INTERVAL_MS);
   }
 }

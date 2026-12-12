@@ -494,11 +494,14 @@ export function fogGeometry(
     return empty;
   }
 
-  // 画布坐标换算：朝上方向 = 设备朝向（有罗盘）或行进方向
+  // 画布坐标换算：以「当前用户位置 here」为原点，朝上方向 = 设备朝向（跟随模式）或正北/路线方向。
+  // 注意：绝不能用路线坐标系里的 progress.lateral 去扣减画布 x —— 一旦人转身（up ≠ progress.bearing），
+  // 路线坐标系与屏幕坐标系不再平行，横向偏移会跑反甚至上下错位。直接相对 here 投影可保证任意朝向下
+  // 路线、箭头与偏离虚线严格绕「你」刚体旋转。
   const bearingRad: number = up * Math.PI / 180;
   const sinB: number = Math.sin(bearingRad);
   const cosB: number = Math.cos(bearingRad);
-  const kx: number = Math.cos(progress.snapped.latitude * Math.PI / 180) * 111320;
+  const kx: number = Math.cos(here.latitude * Math.PI / 180) * 111320;
   const ky: number = 110540;
   const aheadMeters: number = Math.max(window.ahead, 1);
   const scaleY: number = layout.aheadPixels / aheadMeters;
@@ -512,8 +515,8 @@ export function fogGeometry(
   const local: LocalPoint[] = [];
   for (let s = window.startS; s <= window.endS + 0.001; s += window.step) {
     const at: GeoPoint = pointAlongPath(cumulative, s);
-    const east: number = (at.longitude - progress.snapped.longitude) * kx;
-    const north: number = (at.latitude - progress.snapped.latitude) * ky;
+    const east: number = (at.longitude - here.longitude) * kx;
+    const north: number = (at.latitude - here.latitude) * ky;
     const along: number = east * sinB + north * cosB;
     const lateral: number = east * cosB - north * sinB;
     local.push({ s: s, along: along, lateral: lateral });
@@ -523,14 +526,11 @@ export function fogGeometry(
     // 统一比例尺：横向不做「压缩到刚好放得下」的适配。
     // 那样会把一条 200 米的路压成画布中间一指宽 —— 真导航地图是让路伸出屏幕边缘的。
     const scale: number = scaleY;
-    // 横向也跟随「你」：把用户的横向偏移抵消掉，让标记始终钉在固定位置，
-    // 路面整体相对他左右移动 —— 这才是「地图随动」。
-    const originX: number = layout.centerX - progress.lateral * scale;
 
     const toScreen: (along: number, lateral: number) => FogPoint =
       (along: number, lateral: number): FogPoint => {
         const point: FogPoint = {
-          x: originX + lateral * scale,
+          x: layout.centerX + lateral * scale,
           y: layout.centerY - along * scale
         };
         return point;
@@ -582,13 +582,13 @@ export function fogGeometry(
       const at: GeoPoint = pointAlongPath(cumulative, s);
       const before: GeoPoint = pointAlongPath(cumulative, Math.max(0, s - 4));
       const after: GeoPoint = pointAlongPath(cumulative, Math.min(total, s + 4));
-      const east: number = (at.longitude - progress.snapped.longitude) * kx;
-      const north: number = (at.latitude - progress.snapped.latitude) * ky;
+      const east: number = (at.longitude - here.longitude) * kx;
+      const north: number = (at.latitude - here.latitude) * ky;
       const screen: FogPoint = toScreen(east * sinB + north * cosB, east * cosB - north * sinB);
 
       // 该处的行进朝向（相对「画布上方」）
       const localBearing: number = segmentBearing(before.latitude, before.longitude, after.latitude, after.longitude);
-      const angle: number = localBearing - up;
+      const angle: number = normalizeSignedDegrees(localBearing - up);
 
       let opacity: number = (window.ahead - offset) / window.fade;
       if (opacity > 1) opacity = 1;
@@ -612,7 +612,12 @@ export function fogGeometry(
     const deviated: boolean = Math.abs(progress.offRoute) >
       offRouteThreshold(locationAccuracyMeters);
     if (deviated) {
-      const snappedScreen: FogPoint = toScreen(0, 0);
+      const snappedEast: number = (progress.snapped.longitude - here.longitude) * kx;
+      const snappedNorth: number = (progress.snapped.latitude - here.latitude) * ky;
+      const snappedScreen: FogPoint = toScreen(
+        snappedEast * sinB + snappedNorth * cosB,
+        snappedEast * cosB - snappedNorth * sinB
+      );
       const deviation: FogPoint = {
         x: empty.userX,
         y: empty.userY
