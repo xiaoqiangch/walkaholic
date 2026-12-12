@@ -1,0 +1,7 @@
+{
+  "name": "步迷 Walkaholic",
+  "description": "步迷 Walkaholic · 散步盲盒：不告诉你目的地，到了才揭晓。用脚解一个不知道答案的谜。",
+  "requestFramePermissions": [
+    "geolocation"
+  ]
+}

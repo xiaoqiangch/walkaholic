@@ -163,14 +163,16 @@ function serveWebStatic(req, res, pathname, adminServer) {
 
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+  const isProd = process.env.NODE_ENV === 'production';
   const cacheControl = NO_STORE_PATHS.has(pathname) || ext === '.html'
     ? 'no-store'
-    : 'public, max-age=604800';
+    : (isProd ? 'public, max-age=604800' : 'no-cache');
 
   res.writeHead(200, {
     'Content-Type': contentType,
     'Content-Length': stat.size,
-    'Cache-Control': cacheControl
+    'Cache-Control': cacheControl,
+    'X-Walkaholic-App': '1'
   });
 
   if (method === 'HEAD') {
@@ -190,16 +192,34 @@ loadDotEnv(path.join(ROOT_DIR, '.env'));
 loadDotEnv(path.join(ROOT_DIR, 'account', '.env'));
 loadDotEnv(path.join(ROOT_DIR, 'admin', '.env'));
 
-const port = Number(process.env.PORT || 3000);
+function resolvePort() {
+  const rawPort = Number(process.env.PORT);
+  const nginxPort = Number(process.env.NGINX_PORT);
+  const defaultAppPort = Number(process.env.DEFAULT_APP_PORT) || 3000;
+  if (Number.isFinite(rawPort) && rawPort > 0) {
+    if (Number.isFinite(nginxPort) && nginxPort > 0 && rawPort === nginxPort) {
+      return defaultAppPort;
+    }
+    return rawPort;
+  }
+  return defaultAppPort;
+}
+
+const port = resolvePort();
 const host = process.env.HOST || '0.0.0.0';
 
+const accountDataDir = process.env.WA_ACCOUNT_DATA_DIR || ACCOUNT_DATA_DIR;
+const adminDataDir = process.env.WA_DATA_DIR || process.env.BW_DATA_DIR || ADMIN_DATA_DIR;
+fs.mkdirSync(accountDataDir, { recursive: true });
+fs.mkdirSync(adminDataDir, { recursive: true });
+
 const accountServer = createAccountServer({
-  dataDir: process.env.WA_ACCOUNT_DATA_DIR || ACCOUNT_DATA_DIR,
+  dataDir: accountDataDir,
   env: process.env
 });
 
 const adminServer = createAdminServer({
-  dataDir: process.env.WA_DATA_DIR || process.env.BW_DATA_DIR || ADMIN_DATA_DIR,
+  dataDir: adminDataDir,
   exportPath: process.env.WA_EXPORT_PATH || process.env.BW_EXPORT_PATH || path.join(WEB_DIR, 'pois.json'),
   accountDbPath: accountServer.store.dbPath,
   env: process.env
@@ -236,10 +256,10 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(port, host, () => {
-  console.log(`Walkaholic running at http://${host}:${port}/`);
-  console.log(`  Web PWA   http://${host}:${port}/`);
-  console.log(`  Account   http://${host}:${port}/api/health`);
-  console.log(`  Admin UI  http://${host}:${port}/admin/`);
+  console.log(`Walkaholic running at http://localhost:${port}/ (listening on ${host}:${port})`);
+  console.log(`  Web PWA   http://localhost:${port}/`);
+  console.log(`  Account   http://localhost:${port}/api/health`);
+  console.log(`  Admin UI  http://localhost:${port}/admin/`);
   if (adminServer.auth && adminServer.auth.passwordSource === 'generated') {
     console.log('  ' + adminServer.auth.getExitWarning());
   }
@@ -247,15 +267,30 @@ server.listen(port, host, () => {
 
 server.on('error', (error) => {
   console.error('Server failed to start:', error.message);
-  process.exitCode = 1;
+  try { adminServer.emit('close'); } catch {}
+  try { accountServer.emit('close'); } catch {}
+  process.exit(1);
 });
 
+let shuttingDown = false;
 function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  const forceTimer = setTimeout(() => {
+    try { adminServer.emit('close'); } catch {}
+    try { accountServer.emit('close'); } catch {}
+    process.exit(0);
+  }, 1000);
+  forceTimer.unref();
+
   server.close(() => {
-    adminServer.emit('close');
-    accountServer.emit('close');
+    try { adminServer.emit('close'); } catch {}
+    try { accountServer.emit('close'); } catch {}
     process.exit(0);
   });
+  if (typeof server.closeAllConnections === 'function') {
+    server.closeAllConnections();
+  }
 }
 
 process.on('SIGINT', shutdown);

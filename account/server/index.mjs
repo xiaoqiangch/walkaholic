@@ -378,8 +378,19 @@ export function createServer(options = {}) {
   async function handleApi(req, res, pathname, searchParams) {
     const method = req.method || 'GET';
 
-    if (pathname === '/api/health' && method === 'GET') {
-      sendJson(req, res, 200, { ok: true, version: version, time: now() });
+    if (pathname === '/api/health' && (method === 'GET' || method === 'HEAD')) {
+      const payload = { ok: true, version: version, time: now() };
+      if (method === 'HEAD') {
+        const body = Buffer.from(JSON.stringify(payload), 'utf8');
+        res.writeHead(200, Object.assign({}, corsHeaders(req), {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Length': body.length,
+          'Cache-Control': 'no-store'
+        }));
+        res.end();
+        return;
+      }
+      sendJson(req, res, 200, payload);
       return;
     }
 

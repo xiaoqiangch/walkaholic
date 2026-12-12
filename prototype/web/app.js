@@ -5947,8 +5947,11 @@
     }
 
     /* Service Worker 自动更新：鸿蒙/微信等内置浏览器常把旧版本缓存很久，
-       这里主动 update，并在新版本接管时自动刷新一次，避免用户长期跑旧代码。 */
-    if (navigator.serviceWorker) {
+       这里主动 update，并在新版本接管时自动刷新一次，避免用户长期跑旧代码。
+       嵌套在预览 iframe 中时不注册 SW，避免拦截预览容器或缓存热身页。 */
+    var inEmbeddedFrame = false;
+    try { inEmbeddedFrame = window.self !== window.top; } catch (e) { inEmbeddedFrame = true; }
+    if (navigator.serviceWorker && !inEmbeddedFrame) {
       navigator.serviceWorker.addEventListener('controllerchange', function () {
         if (window.__bwReloading) return;
         // 走路/揭晓途中的刷新会打断体验：只在「没有进行中的盲盒」时自动重载，
